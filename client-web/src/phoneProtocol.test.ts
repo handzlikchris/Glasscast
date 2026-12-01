@@ -19,6 +19,8 @@ describe('parsePhoneMessage', () => {
     expect(parsePhoneMessage('{"type":"screen","width":1,"height":1,"region":{"x":0,"y":0,"width":1,"height":1},"app":"Chrome"}')).toMatchObject({ app: 'Chrome' });
     expect(parsePhoneMessage('{"type":"result","of":"typeText","ok":false}')).toEqual({ type: 'result', of: 'typeText', ok: false });
     expect(parsePhoneMessage('{"type":"pong","t":5}')).toEqual({ type: 'pong', t: 5 });
+    expect(parsePhoneMessage('{"type":"panel","on":false}')).toEqual({ type: 'panel', on: false });
+    expect(parsePhoneMessage('{"type":"panel","on":"no"}')).toBeNull();
     expect(parsePhoneMessage('{"type":"bye","reason":"capture"}')).toEqual({ type: 'bye', reason: 'capture' });
     expect(parsePhoneMessage('{"type":"overviewApps","apps":[{"x":0.15,"y":0.85,"label":"WhatsApp"},{"x":1.2,"y":0.85,"label":"Gmail"}]}')).toEqual({
       type: 'overviewApps',

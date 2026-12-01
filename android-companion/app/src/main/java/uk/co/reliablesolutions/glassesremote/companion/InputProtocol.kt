@@ -38,6 +38,8 @@ sealed interface InputCommand {
     data object Pause : InputCommand
     /** It's back on: the video again. */
     data object Resume : InputCommand
+    /** The phone's own screen (its panel) lit or dark, from the bar's Screen (with Shizuku). */
+    data class Panel(val on: Boolean) : InputCommand
     /**
      * Once a second: the glasses' video figures, for the stats log ([StatsLog]). Only the names in
      * [InputProtocol.STATS_FIELDS], each a number or null.
@@ -106,6 +108,7 @@ object InputProtocol {
             "controls" -> if (only(o)) InputCommand.Controls else null
             "walk" -> walk(o)
             "stats" -> stats(o)
+            "panel" -> if (only(o, "on")) (o.opt("on") as? Boolean)?.let { InputCommand.Panel(it) } else null
             else -> null
         }
     }

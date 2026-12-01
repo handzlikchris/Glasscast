@@ -164,6 +164,8 @@ class ScreenSession(
     private val capturer: VideoCapturer
     /** Shizuku's service when the capture goes through it: also switches the panel. */
     private val shell = (capture as? Capture.Shell)?.service
+    /** The phone's panel as last switched through Shizuku (it goes dark once the glasses connect). */
+    private var panelOn = true
     /** Ends the session when Shizuku's process goes (Shizuku stopped, the phone's adb reset). */
     private val shellDeath = IBinder.DeathRecipient { post { end("capture stopped") } }
     private val helper: SurfaceTextureHelper
@@ -376,11 +378,20 @@ class ScreenSession(
         }
     }
 
-    /** The phone's panel off or on through Shizuku; the stats log says whether it worked. */
+    /**
+     * The phone's panel off or on through Shizuku; the glasses' Screen button follows, and the
+     * stats log says whether it worked.
+     */
     private fun panel(service: IShellService, on: Boolean) {
         val error = runCatching { service.setPanel(on) }.getOrElse { it.javaClass.simpleName }
-        if (error != null) Log.w(TAG, "panel ${if (on) "on" else "off"}: $error")
+        if (error != null) Log.w(TAG, "panel ${if (on) "on" else "off"}: $error") else panelOn = on
         stats.event("panel", "on" to on, "ok" to (error == null))
+        sendPanel()
+    }
+
+    /** Tells the glasses whether the phone's screen is lit, when it can be switched (Shizuku). */
+    private fun sendPanel() {
+        if (shell != null) send(JSONObject().put("type", "panel").put("on", panelOn))
     }
 
     /** Ends a session whose glasses went quiet, or that never connected. */
@@ -424,6 +435,7 @@ class ScreenSession(
         val input = InputService.instance
         when (command) {
             is InputCommand.Stats -> stats.write("glasses", command.values)
+            is InputCommand.Panel -> shell?.let { panel(it, command.on) }
             is InputCommand.Ping -> send(JSONObject().put("type", "pong").put("t", command.t))
             is InputCommand.End -> end("ended on the glasses")
             is InputCommand.Pause -> setPaused(true)
@@ -447,8 +459,12 @@ class ScreenSession(
             // message box under a low cursor) moves into the scrollable area (ScrollPlacement).
             is InputCommand.Swipe -> if (input != null) {
                 val line = SwipeLine(screenX(command.x1), screenY(command.y1), screenX(command.x2), screenY(command.y2))
-                val placed = if (picking) line else ScrollPlacement.place(line, verticalScrollables(input))
+                val areas = if (picking) emptyList() else verticalScrollables(input)
+                val placed = if (picking) line else ScrollPlacement.place(line, areas)
                 if (placed != line) stats.event("scrollMoved")
+                // Boxes and points only (no labels): why a swipe was or wasn't moved.
+                Log.i(TAG, "swipe ${line.x1.toInt()},${line.y1.toInt()}->${line.x2.toInt()},${line.y2.toInt()} picking=$picking " +
+                    "app=${followPackage != null} areas=$areas inner=${ScrollPlacement.inner(areas)} moved=${placed != line}")
                 input.swipe(placed.x1, placed.y1, placed.x2, placed.y2, command.ms, settle = picking)
             }
             is InputCommand.Nav -> {
@@ -762,6 +778,7 @@ class ScreenSession(
                     connected = true
                     lastHeard = System.currentTimeMillis()
                     sendScreen()
+                    sendPanel()
                 }
                 DataChannel.State.CLOSED -> if (connected) end("glasses left")
                 else -> {}

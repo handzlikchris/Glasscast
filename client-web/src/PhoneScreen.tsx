@@ -16,7 +16,8 @@
 //   you pick). There, down goes to the row of apps under the cards (the cursor steps along it with
 //   left and right, a pinch opens the one under it) and up goes back to the cards.
 // - Back (middle-finger pinch) brings up the bar, Apps focused (so Back then a pinch opens the app
-//   overview from anywhere): Apps · Back · Home · Notif · Type · ↕ · ✦ · ? · End
+//   overview from anywhere): Apps · Back · Home · Notif · Type · ↕ · ✦ · Screen · ? · End (Screen:
+//   the phone's own screen lit or dark, only when the phone can switch it, through Shizuku)
 //   (↕: how far a scroll swipe goes, per app, 150/100/75/50/25 % of the first one; 75 to start;
 //   ✦: the app's profile on or off, below). Swipe left/right along it, pinch to press; up/down or
 //   Back return to the view.
@@ -195,6 +196,8 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
   const [screen, setScreen] = useState<string | null>(null);
   const [path, setPath] = useState<'local' | 'remote' | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
+  /** The phone's own screen lit (true) or dark; null when the phone can't switch it (no Shizuku). */
+  const [panelOn, setPanelOn] = useState<boolean | null>(null);
   /** Capture on the phone → shown here, over the last second (status bar). */
   const [videoDelay, setVideoDelay] = useState<string | null>(null);
   const [lastInput, setLastInput] = useState('');
@@ -291,6 +294,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
         else if (message.type === 'controls') onControls(message.pkg, message.items);
         else if (message.type === 'walked') onWalked(message.pkg, message.item);
         else if (message.type === 'pong') setRttMs(Date.now() - message.t);
+        else if (message.type === 'panel') setPanelOn(message.on);
         else if (message.type === 'bye') bye.current = message.reason;
       },
     });
@@ -941,6 +945,16 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
         {pkg && (
           <button type="button" aria-pressed={active.on} onClick={toggleProfile} title="This app's profile on or off">
             ✦
+          </button>
+        )}
+        {panelOn !== null && (
+          <button
+            type="button"
+            aria-pressed={panelOn}
+            onClick={() => send({ type: 'panel', on: !panelOn }, panelOn ? 'phone screen off' : 'phone screen on')}
+            title="The phone's own screen lit or dark (it keeps running either way)"
+          >
+            Screen
           </button>
         )}
         <button type="button" aria-pressed={showHelp} onClick={() => setShowHelp((v) => !v)}>

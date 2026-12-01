@@ -62,6 +62,8 @@ export type ToPhone =
   | { type: 'walk'; dir: 'next' | 'previous'; unit: WalkUnit }
   /** Every couple of seconds: the phone ends a session it stops hearing from (no PC to tell it). */
   | { type: 'ping'; t: number }
+  /** The phone's own screen (its panel) on or off; only when the phone said it can (panel from it). */
+  | { type: 'panel'; on: boolean }
   /** Once a second: the glasses' video figures, for the phone's stats log (phoneStats.ts). Numbers only. */
   | ({ type: 'stats' } & PhoneStatsReport)
   /** End on the glasses: the phone stops capturing. */
@@ -88,6 +90,11 @@ export type FromPhone =
   /** Where a walk landed; no item at the end (or with nothing followed). */
   | { type: 'walked'; pkg: string; item?: PhoneItem }
   | { type: 'pong'; t: number }
+  /**
+   * The phone's own screen is lit or dark. Only from a phone that can switch it (Shizuku); the
+   * bar's Screen button shows once this arrives.
+   */
+  | { type: 'panel'; on: boolean }
   /** The phone is ending the session, and why (just before it closes the connection). */
   | { type: 'bye'; reason: PhoneByeReason };
 
@@ -167,6 +174,8 @@ export function parsePhoneMessage(raw: string): FromPhone | null {
         : null;
     case 'pong':
       return isNumber(data.t) ? { type: 'pong', t: data.t } : null;
+    case 'panel':
+      return typeof data.on === 'boolean' ? { type: 'panel', on: data.on } : null;
     case 'overviewApps': {
       if (!Array.isArray(data.apps) || data.apps.length > MAX_OVERVIEW_APPS) return null;
       const apps: OverviewApp[] = [];

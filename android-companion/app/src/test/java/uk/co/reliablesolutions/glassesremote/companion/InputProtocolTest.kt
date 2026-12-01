@@ -23,6 +23,7 @@ class InputProtocolTest {
         assertEquals(InputCommand.Controls, InputProtocol.parse("""{"type":"controls"}"""))
         assertEquals(InputCommand.Pause, InputProtocol.parse("""{"type":"pause"}"""))
         assertEquals(InputCommand.Resume, InputProtocol.parse("""{"type":"resume"}"""))
+        assertEquals(InputCommand.Panel(false), InputProtocol.parse("""{"type":"panel","on":false}"""))
         assertEquals(InputCommand.Walk(true, WalkUnit.ITEM), InputProtocol.parse("""{"type":"walk","dir":"next","unit":"item"}"""))
         assertEquals(InputCommand.Walk(false, WalkUnit.HEADING), InputProtocol.parse("""{"type":"walk","dir":"previous","unit":"heading"}"""))
         assertEquals(null, InputProtocol.parse("""{"type":"end","now":true}"""))
@@ -81,6 +82,8 @@ class InputProtocolTest {
             """{"type":"walk","dir":"next","unit":"script"}""",
             """{"type":"walk","dir":"next","unit":"item","package":"com.example"}""",
             """{"type":"stats","fps":"30"}""",
+            """{"type":"panel","on":"off"}""",
+            """{"type":"panel"}""",
             """{"type":"stats","fps":30,"app":1}""",
             """{"type":"stats","fps":{"a":1}}""",
         ).forEach { assertNull(it, InputProtocol.parse(it)) }

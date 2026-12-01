@@ -84,6 +84,7 @@ export function shortcutRows(target: 'pc' | 'phone', app: PhoneApp = { profile: 
       ? [
           { gesture: 'in the app overview', action: 'left / right move, down: the row of apps (up: back), pinch picks, Back leaves' },
           { gesture: '✦ on the bar', action: "this app's profile on / off (any app: Walk)" },
+          { gesture: 'Screen on the bar', action: "the phone's own screen lit / dark (with Shizuku)" },
         ]
       : []),
   ];
