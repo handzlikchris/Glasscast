@@ -94,17 +94,37 @@ class ScreenSession(
         /** The stats log gets a line from each side this often. */
         private const val STATS_MS = 1_000L
 
-        @Volatile
-        private var initialized = false
+        /**
+         * Every frame says "playout delay 0" (the RTP playout-delay extension): the glasses show it
+         * as soon as it's decoded instead of holding it in their jitter buffer. Chrome sizes that
+         * buffer from the biggest frames it has seen and forgets them slowly, so one big screen
+         * change (an app opening) kept every later frame ~100 ms late (PC sessions on the LAN,
+         * 2026-09-27: 19 ms before the first big frame, 106 ms after, for good). Screens want the
+         * newest picture now, not smooth playback.
+         */
+        private const val ZERO_PLAYOUT_DELAY = "WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/"
+        /**
+         * The switch back, to compare: `adb shell setprop log.tag.GlasscastBuffered VERBOSE` and the
+         * next session keeps the glasses' usual jitter buffer (`setprop ... INFO` undoes it). The
+         * stats log's start event says which a session had.
+         */
+        private const val BUFFERED_TAG = "GlasscastBuffered"
+        private const val PLAYOUT_DELAY_URI = "http://www.webrtc.org/experiments/rtp-hdrext/playout-delay"
+        private const val CAPTURE_TIME_URI = "http://www.webrtc.org/experiments/rtp-hdrext/abs-capture-time"
 
-        private fun initialize(context: Context) {
-            if (initialized) return
+        @Volatile
+        private var fieldTrials: String? = null
+
+        /** libwebrtc's global setup; again when the field trials change (read as each session's factory is made). */
+        private fun initialize(context: Context, trials: String) {
+            if (trials == fieldTrials) return
             PeerConnectionFactory.initialize(
-                PeerConnectionFactory.InitializationOptions.builder(context.applicationContext).createInitializationOptions(),
+                PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
+                    .setFieldTrials(trials)
+                    .createInitializationOptions(),
             )
-            initialized = true
+            fieldTrials = trials
         }
-    }
     }
 
     private val egl = EglBase.create()
@@ -148,11 +168,12 @@ class ScreenSession(
     private var lastHeard = 0L
     private var windowStart = 0L
     private var windowCount = 0
+    private val zeroPlayoutDelay = !Log.isLoggable(BUFFERED_TAG, Log.VERBOSE)
     private val stats = StatsLog(context.getExternalFilesDir("stats"), java.util.UUID.randomUUID().toString().take(8))
     private val senderStats = SenderStats()
 
     init {
-        initialize(context)
+        initialize(context, if (zeroPlayoutDelay) ZERO_PLAYOUT_DELAY else "")
         factory = PeerConnectionFactory.builder()
             // Hardware H.264 (Constrained Baseline, which the glasses decode) and VP8.
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, false))
@@ -217,7 +238,7 @@ class ScreenSession(
                 }, sdp)
             }
         }, MediaConstraints())
-        stats.event("start", "screenWidth" to screenWidth, "screenHeight" to screenHeight)
+        stats.event("start", "zeroPlayoutDelay" to zeroPlayoutDelay, "screenWidth" to screenWidth, "screenHeight" to screenHeight)
         watch()
         repeatWhileStill()
         logStats()
@@ -230,7 +251,15 @@ class ScreenSession(
             end("answer not from the paired glasses")
             return
         }
-        pc.setRemoteDescription(SdpAdapter(), SessionDescription(SessionDescription.Type.ANSWER, sdp))
+        pc.setRemoteDescription(object : SdpAdapter() {
+            // Whether the glasses took the header extensions this depends on (the log says so).
+            override fun onSetSuccess() = post {
+                if (!closed) {
+                    val uris = videoSender.parameters.headerExtensions.map { it.uri }
+                    stats.event("negotiated", "playoutDelayExt" to (PLAYOUT_DELAY_URI in uris), "captureTimeExt" to (CAPTURE_TIME_URI in uris))
+                }
+            }
+        }, SessionDescription(SessionDescription.Type.ANSWER, sdp))
     }
 
     fun addCandidate(candidate: String, sdpMid: String?, sdpMLineIndex: Int) {
