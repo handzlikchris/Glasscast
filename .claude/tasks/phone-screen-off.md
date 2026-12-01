@@ -44,6 +44,26 @@ also black out the glasses' video. Whatever we do must make the **panel** dark, 
    Band over Bluetooth) keeps the phone unlocked, but the keyguard still shows on screen-off and
    MediaProjection may still stop. Needs a test on the S25.
 
+## First look (2026-12-01): recommendation
+
+- **"Screen blocker" apps won't do.** They draw a black overlay (the glasses would see black: the
+  capture records overlays) or lock the phone (device admin `lockNow`, which stops the capture).
+- **The route that does both jobs is shell privileges through Shizuku**, the way scrcpy works.
+  Shizuku is an app that runs a small service with adb (shell) rights, started on the phone
+  itself through Wireless debugging (no PC), once per reboot; apps that ask get those rights.
+  With them the companion could:
+  1. turn the **panel** off as scrcpy's `--turn-screen-off` does (display power mode off): the
+     phone stays awake and unlocked, the picture keeps flowing to the glasses, the power button
+     brings the panel back;
+  2. capture the screen **without MediaProjection**, as scrcpy does (a mirror of the display
+     made through hidden display APIs, allowed for shell): no consent prompt per session at all.
+  Both need a prototype on the S25 (One UI 8, Android 16): the hidden APIs moved in Android 14
+  (`DisplayControl`), and Samsung may react to the panel being off. Keep MediaProjection as the
+  path for phones without Shizuku.
+- **Cheaper, prompts only:** keep the capture alive between glasses sessions (the 10-minute pause
+  already does it within a session), so a new session reuses it while the phone stays unlocked.
+- **Cheaper, battery only:** minimum brightness while live (option 4 above).
+
 ## Measure, don't guess
 
 Compare the battery drain over 30 minutes for: screen on (today), minimum brightness, and the
