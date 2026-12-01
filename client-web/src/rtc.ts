@@ -4,6 +4,7 @@
 import { withStereoOpus } from './audio';
 import {
   audioStats,
+  inboundSnapshot,
   mediaPath,
   networkCode,
   receiverStats,
@@ -112,21 +113,7 @@ export class VideoReceiver {
       const codec = byId.get(video.codecId as string);
       result.codec = codec ? String(codec.mimeType).replace('video/', '') : null;
 
-      const n = (key: string) => Number(video[key] ?? 0);
-      const snapshot: InboundSnapshot = {
-        at: performance.now(),
-        jitterBufferDelay: n('jitterBufferDelay'),
-        jitterBufferEmittedCount: n('jitterBufferEmittedCount'),
-        framesDecoded: n('framesDecoded'),
-        totalDecodeTime: n('totalDecodeTime'),
-        bytesReceived: n('bytesReceived'),
-        packetsLost: n('packetsLost'),
-        nackCount: n('nackCount'),
-        pliCount: n('pliCount'),
-        freezeCount: n('freezeCount'),
-        framesDropped: n('framesDropped'),
-        keyFramesDecoded: n('keyFramesDecoded'),
-      };
+      const snapshot = inboundSnapshot(video, performance.now());
       result.receiver = receiverStats(this.lastInbound, snapshot);
       this.lastInbound = snapshot;
     }
@@ -180,6 +167,7 @@ export function watchFrames(video: HTMLVideoElement, onFrame: (frame: ShownFrame
         rtp: meta.rtpTimestamp,
         receivedAt: typeof meta.receiveTime === 'number' ? performance.timeOrigin + meta.receiveTime : null,
         shownAt: performance.timeOrigin + meta.expectedDisplayTime,
+        capturedAt: typeof meta.captureTime === 'number' ? performance.timeOrigin + meta.captureTime : null,
       });
     }
     handle = video.requestVideoFrameCallback(tick);

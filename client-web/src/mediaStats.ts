@@ -32,11 +32,16 @@ export class ClockSync {
   }
 }
 
-/** A frame the video element showed. `receivedAt` is when its last packet arrived, if the browser says. */
+/**
+ * A frame the video element showed. `receivedAt` is when its last packet arrived, if the browser
+ * says; `capturedAt` when the sender captured it, on this device's clock, if the browser says
+ * (Chrome estimates it for WebRTC video from the sender's RTCP reports).
+ */
 export interface ShownFrame {
   rtp: number;
   receivedAt: number | null;
   shownAt: number;
+  capturedAt?: number | null;
 }
 
 interface Matched {
@@ -154,11 +159,40 @@ export interface InboundSnapshot {
   freezeCount: number;
   framesDropped: number;
   keyFramesDecoded: number;
+  /** What the jitter buffer aimed to hold, summed per frame (s); optional: older browsers lack it. */
+  jitterBufferTargetDelay?: number;
+  /** How long the video stood still in freezes, summed (s). */
+  totalFreezesDuration?: number;
+}
+
+/** The cumulative counters of an inbound-rtp video stat (getStats), taken at `at` (performance.now()). */
+export function inboundSnapshot(video: Record<string, unknown>, at: number): InboundSnapshot {
+  const n = (key: string) => Number(video[key] ?? 0);
+  return {
+    at,
+    jitterBufferDelay: n('jitterBufferDelay'),
+    jitterBufferEmittedCount: n('jitterBufferEmittedCount'),
+    framesDecoded: n('framesDecoded'),
+    totalDecodeTime: n('totalDecodeTime'),
+    bytesReceived: n('bytesReceived'),
+    packetsLost: n('packetsLost'),
+    nackCount: n('nackCount'),
+    pliCount: n('pliCount'),
+    freezeCount: n('freezeCount'),
+    framesDropped: n('framesDropped'),
+    keyFramesDecoded: n('keyFramesDecoded'),
+    jitterBufferTargetDelay: n('jitterBufferTargetDelay'),
+    totalFreezesDuration: n('totalFreezesDuration'),
+  };
 }
 
 /** What the receiver did since the previous snapshot (rates, per-frame times) plus session totals. */
 export interface ReceiverStats {
   jitterBufferMs: number | null;
+  /** The jitter buffer's own target per frame: what it decided to hold, whatever the network did. */
+  jitterTargetMs: number | null;
+  /** Time the video stood still in freezes since the previous snapshot. */
+  freezeMs: number | null;
   decodeMs: number | null;
   kbps: number | null;
   lost: number;
@@ -172,12 +206,16 @@ export interface ReceiverStats {
 
 export function receiverStats(prev: InboundSnapshot | null, cur: InboundSnapshot): ReceiverStats {
   const perFrameMs = (time: keyof InboundSnapshot, count: keyof InboundSnapshot) => {
-    if (!prev || cur[count] <= prev[count]) return null;
-    return ((cur[time] - prev[time]) / (cur[count] - prev[count])) * 1000;
+    const c = cur[count] ?? 0;
+    const p = prev?.[count] ?? 0;
+    if (!prev || c <= p) return null;
+    return (((cur[time] ?? 0) - (prev[time] ?? 0)) / (c - p)) * 1000;
   };
   const seconds = prev ? (cur.at - prev.at) / 1000 : 0;
   return {
     jitterBufferMs: perFrameMs('jitterBufferDelay', 'jitterBufferEmittedCount'),
+    jitterTargetMs: perFrameMs('jitterBufferTargetDelay', 'jitterBufferEmittedCount'),
+    freezeMs: prev ? Math.max(0, ((cur.totalFreezesDuration ?? 0) - (prev.totalFreezesDuration ?? 0)) * 1000) : null,
     decodeMs: perFrameMs('totalDecodeTime', 'framesDecoded'),
     kbps: prev && seconds > 0 ? ((cur.bytesReceived - prev.bytesReceived) * 8) / seconds / 1000 : null,
     lost: prev ? Math.max(0, cur.packetsLost - prev.packetsLost) : 0,

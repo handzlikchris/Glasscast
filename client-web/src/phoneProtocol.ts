@@ -5,6 +5,7 @@
 // Positions are 0..1 within the video frame the glasses show; the phone maps them through its
 // current crop to screen pixels.
 import { fit, type Point, type Rect } from './geometry';
+import type { PhoneStatsReport } from './phoneStats';
 import { textChunks, type Region, type Size } from './protocol';
 
 export type PhoneNav = 'back' | 'home' | 'recents' | 'notifications';
@@ -61,6 +62,8 @@ export type ToPhone =
   | { type: 'walk'; dir: 'next' | 'previous'; unit: WalkUnit }
   /** Every couple of seconds: the phone ends a session it stops hearing from (no PC to tell it). */
   | { type: 'ping'; t: number }
+  /** Once a second: the glasses' video figures, for the phone's stats log (phoneStats.ts). Numbers only. */
+  | ({ type: 'stats' } & PhoneStatsReport)
   /** End on the glasses: the phone stops capturing. */
   | { type: 'end' }
   /** The glasses' display went off: no video, but the session (and the capture) stays. */

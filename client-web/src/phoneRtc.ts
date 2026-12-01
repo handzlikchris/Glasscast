@@ -2,7 +2,7 @@
 // and a DataChannel "input"; the offer, the answer and the ICE candidates go through the relay
 // (phoneConnect.ts). No STUN/TURN: the phone's own addresses are the candidates, and the glasses
 // reach them through Meta's app on the phone ("live (local)").
-import { mediaPath } from './mediaStats';
+import { inboundSnapshot, mediaPath, receiverStats, type InboundSnapshot, type ReceiverStats } from './mediaStats';
 import { parsePhoneMessage, type FromPhone, type ToPhone } from './phoneProtocol';
 import type { IceCandidate } from './phoneSignal';
 
@@ -17,6 +17,7 @@ export class PhoneLink {
   private channel: RTCDataChannel | null = null;
   private remoteSet = false;
   private readonly pendingCandidates: IceCandidate[] = [];
+  private lastInbound: InboundSnapshot | null = null;
 
   constructor(
     private readonly onLocalCandidate: (candidate: IceCandidate) => void,
@@ -92,6 +93,31 @@ export class PhoneLink {
     const pair = pairId ? byId.get(pairId) : null;
     const remote = pair ? byId.get(pair.remoteCandidateId as string) : null;
     return mediaPath(remote?.address ?? remote?.ip);
+  }
+
+  /** The video's receiver figures since the last call, its frame rate, and the link's round trip. */
+  async stats(): Promise<{ rx: ReceiverStats | null; fps: number | null; rttMs: number | null }> {
+    const report = await this.pc.getStats();
+    const byId = new Map<string, Record<string, unknown>>();
+    let video: Record<string, unknown> | null = null;
+    let pairId: string | null = null;
+    report.forEach((s: Record<string, unknown>) => {
+      byId.set(s.id as string, s);
+      if (s.type === 'inbound-rtp' && s.kind === 'video') video = s;
+      if (s.type === 'transport' && typeof s.selectedCandidatePairId === 'string') pairId = s.selectedCandidatePairId;
+    });
+    let rx: ReceiverStats | null = null;
+    let fps: number | null = null;
+    const inbound = video as Record<string, unknown> | null;
+    if (inbound) {
+      const snapshot = inboundSnapshot(inbound, performance.now());
+      rx = receiverStats(this.lastInbound, snapshot);
+      this.lastInbound = snapshot;
+      fps = typeof inbound.framesPerSecond === 'number' ? inbound.framesPerSecond : null;
+    }
+    const pair = pairId ? byId.get(pairId) : null;
+    const rttMs = pair && typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime * 1000 : null;
+    return { rx, fps, rttMs };
   }
 
   close(): void {

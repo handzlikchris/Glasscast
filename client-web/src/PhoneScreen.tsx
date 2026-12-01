@@ -53,6 +53,8 @@ import {
 import { PhoneConnector } from './phoneConnect';
 import { ShortcutsPanel } from './ShortcutsPanel';
 import { PhoneLink } from './phoneRtc';
+import { FrameWindow, phoneStatsReport, videoDelayLabel } from './phoneStats';
+import { watchFrames } from './rtc';
 import { openRelay, type PhoneState } from './phoneSignal';
 import { usePinchPressesFocused } from './pinchPress';
 import {
@@ -76,6 +78,8 @@ interface Props {
 type Focus = 'view' | 'bar' | 'type';
 
 const PING_MS = 2000;
+/** The glasses' video figures go to the phone's stats log this often. */
+const STATS_MS = 1000;
 /** Nothing from the phone this long over the direct connection: it's gone (the phone uses 15 s). */
 const SILENT_MS = 10_000;
 /** Hidden this long before the phone is reached (the app left), the session ends, as in a PC session. */
@@ -191,6 +195,8 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
   const [screen, setScreen] = useState<string | null>(null);
   const [path, setPath] = useState<'local' | 'remote' | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
+  /** Capture on the phone → shown here, over the last second (status bar). */
+  const [videoDelay, setVideoDelay] = useState<string | null>(null);
   const [lastInput, setLastInput] = useState('');
   /** The ? panel (shortcuts), under the bar while it shows. */
   const [showHelp, setShowHelp] = useState(false);
@@ -326,6 +332,17 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
     const pathPoll = setInterval(() => {
       link.path().then(setPath, () => {});
     }, 2000);
+    // Once a second, the video's figures to the phone, which logs them with its own (phoneStats.ts).
+    const frames = new FrameWindow();
+    const stopFrames = watchFrames(videoRef.current!, (frame) => frames.add(frame));
+    const statsTimer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      link.stats().then(({ rx, fps, rttMs: linkRtt }) => {
+        const summary = frames.take();
+        setVideoDelay(videoDelayLabel(summary));
+        link.send({ type: 'stats', ...phoneStatsReport(rx, summary, fps, linkRtt) });
+      }, () => {});
+    }, STATS_MS);
     let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
     let paused = false;
     const onVisibility = () => {
@@ -356,6 +373,8 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
       if (hiddenTimer !== null) clearTimeout(hiddenTimer);
       clearInterval(ping);
       clearInterval(pathPoll);
+      clearInterval(statsTimer);
+      stopFrames();
       // Closing the connection is what tells the phone (it ends its side when the channel closes).
       link.close();
       linkRef.current = null;
@@ -990,6 +1009,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
           </span>
         )}
         {rttMs !== null && <span>{rttMs} ms</span>}
+        {videoDelay !== null && <span>{videoDelay}</span>}
         <span className="input-trace">{lastInput}</span>
       </div>
     </div>

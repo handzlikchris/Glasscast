@@ -91,6 +91,15 @@ describe('receiverStats', () => {
     });
   });
 
+  it('reads the jitter buffer target and freeze time where the browser has them', () => {
+    const prev = snapshot({ at: 0, jitterBufferEmittedCount: 10, jitterBufferTargetDelay: 1, totalFreezesDuration: 0.5 });
+    const cur = snapshot({ at: 1000, jitterBufferEmittedCount: 20, jitterBufferTargetDelay: 2.5, totalFreezesDuration: 0.8 });
+    const stats = receiverStats(prev, cur);
+    expect(stats.jitterTargetMs).toBeCloseTo(150);
+    expect(stats.freezeMs).toBeCloseTo(300);
+    expect(receiverStats(snapshot({}), snapshot({ at: 1000 }))).toMatchObject({ jitterTargetMs: null, freezeMs: 0 });
+  });
+
   it('has no rates on the first snapshot or when no frames came out', () => {
     const first = receiverStats(null, snapshot({ at: 1000, packetsLost: 4 }));
     expect(first).toMatchObject({ jitterBufferMs: null, decodeMs: null, kbps: null, lost: 0, lostTotal: 4 });
@@ -109,7 +118,7 @@ describe('statsLines', () => {
         slowestKb: 95.6,
         clockErrorMs: 12,
       },
-      { jitterBufferMs: 45, decodeMs: 8, kbps: 2400, lost: 0, lostTotal: 3, nacks: 1, plis: 2, freezes: 0, dropped: 1, keyframes: 9 },
+      { jitterBufferMs: 45, jitterTargetMs: 40, freezeMs: 0, decodeMs: 8, kbps: 2400, lost: 0, lostTotal: 3, nacks: 1, plis: 2, freezes: 0, dropped: 1, keyframes: 9 },
       [
         { fps: 20, captureMs: 10, captureMaxMs: 30, encodeMs: 6, encodeMaxMs: 25, sendMs: 3, sendMaxMs: 80, nacked: 4, resent: 3, rtcpUnreadable: 0, targetKbps: 2500, rembKbps: null, lossPct: null, linkTestKbps: 0, kbps: 2500, keyframes: 1, keyframeRequests: 2, audioOn: false, audioKbps: 0, audioPackets: 0, frames: [{ rtp: 1, capturedAt: 0, bytes: 102_400 }] },
         { fps: 20, captureMs: 12, captureMaxMs: 14, encodeMs: 8, encodeMaxMs: 9, sendMs: 5, sendMaxMs: 6, nacked: 1, resent: 1, rtcpUnreadable: 7, targetKbps: 1800, rembKbps: 1500, lossPct: 12.5, linkTestKbps: 0, kbps: 2400, keyframes: 0, keyframeRequests: 1, audioOn: false, audioKbps: 0, audioPackets: 0, frames: [{ rtp: 2, capturedAt: 0, bytes: 10_240 }] },
