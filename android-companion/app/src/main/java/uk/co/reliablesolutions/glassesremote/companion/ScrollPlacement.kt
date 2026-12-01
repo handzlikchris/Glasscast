@@ -1,0 +1,43 @@
+package uk.co.reliablesolutions.glassesremote.companion
+
+import kotlin.math.abs
+
+/** A swipe's line in screen pixels. */
+data class SwipeLine(val x1: Float, val y1: Float, val x2: Float, val y2: Float)
+
+/**
+ * Where a scroll swipe lands. The glasses centre an up/down swipe on their cursor, so with the
+ * cursor low in Claude's view a "down" started on its message box and nothing scrolled (2026-12-01:
+ * the chat fills only 12-69 % of the frame, the box and its buttons are below). A swipe that would
+ * start on something that doesn't scroll is moved, same length and direction, into the scrollable
+ * area in the cursor's column (else the biggest one); one already starting on a scrollable area
+ * stays where it is. Pure, so it's tested without a phone.
+ */
+object ScrollPlacement {
+    /** Keeps a moved swipe this far (of the area's height) from the area's edges. */
+    private const val MARGIN = 0.08f
+
+    /**
+     * [scrollables]: the boxes of the app's scrollable areas that scroll up and down, on screen.
+     * Sideways swipes and swipes with nothing to move to come back unchanged.
+     */
+    fun place(swipe: SwipeLine, scrollables: List<Box>): SwipeLine {
+        val dy = swipe.y2 - swipe.y1
+        if (abs(dy) <= abs(swipe.x2 - swipe.x1)) return swipe
+        val areas = scrollables.filter { !it.flat }
+        if (areas.any { it.contains(swipe.x1, swipe.y1) }) return swipe
+        val inColumn = areas.filter { swipe.x1 >= it.left && swipe.x1 <= it.right }
+        val area = (inColumn.ifEmpty { areas }).maxByOrNull { (it.right - it.left).toLong() * (it.bottom - it.top) } ?: return swipe
+
+        val height = (area.bottom - area.top).toFloat()
+        val margin = height * MARGIN
+        val length = minOf(abs(dy), height - 2 * margin)
+        if (length <= 0f) return swipe
+        val centre = ((swipe.y1 + swipe.y2) / 2).coerceIn(area.top + margin + length / 2, area.bottom - margin - length / 2)
+        val half = length / 2 * (if (dy > 0) 1 else -1)
+        val x = swipe.x1.coerceIn(area.left + 1f, area.right - 1f)
+        return SwipeLine(x, centre - half, x, centre + half)
+    }
+
+    private fun Box.contains(x: Float, y: Float) = x >= left && x < right && y >= top && y < bottom
+}

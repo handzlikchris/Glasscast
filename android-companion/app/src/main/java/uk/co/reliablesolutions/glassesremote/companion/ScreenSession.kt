@@ -412,10 +412,14 @@ class ScreenSession(
             is InputCommand.DoubleTap -> input?.doubleTap(screenX(command.x), screenY(command.y))
             is InputCommand.Touch -> input?.touch(command.phase, screenX(command.x), screenY(command.y))
             // In the app overview a swipe settles before lifting, so it moves one app, not a fling's two.
-            is InputCommand.Swipe -> input?.swipe(
-                screenX(command.x1), screenY(command.y1), screenX(command.x2), screenY(command.y2), command.ms,
-                settle = picking,
-            )
+            // Elsewhere a scroll swipe that would start on something that doesn't scroll (Claude's
+            // message box under a low cursor) moves into the scrollable area (ScrollPlacement).
+            is InputCommand.Swipe -> if (input != null) {
+                val line = SwipeLine(screenX(command.x1), screenY(command.y1), screenX(command.x2), screenY(command.y2))
+                val placed = if (picking) line else ScrollPlacement.place(line, verticalScrollables(input))
+                if (placed != line) stats.event("scrollMoved")
+                input.swipe(placed.x1, placed.y1, placed.x2, placed.y2, command.ms, settle = picking)
+            }
             is InputCommand.Nav -> {
                 input?.nav(command.action)
                 if (command.action == NavAction.RECENTS) pickApp()
@@ -493,6 +497,32 @@ class ScreenSession(
         followPackage = pkg
         watchWindows()
         refit()
+    }
+
+    /**
+     * The followed app's areas that scroll up and down, on screen (for [ScrollPlacement]): visible
+     * scrollable nodes, less the ones that only scroll sideways (a row of cards).
+     */
+    private fun verticalScrollables(input: InputService): List<Box> {
+        val root = followPackage?.let { input.appRoot(it) } ?: return emptyList()
+        val found = ArrayList<Box>()
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 60) return
+            if (node.isScrollable && node.isVisibleToUser && !sidewaysOnly(node)) found += A11yNode(node).box
+            for (i in 0 until node.childCount) node.getChild(i)?.let { walk(it, depth + 1) }
+        }
+        walk(root, 0)
+        return found
+    }
+
+    private fun sidewaysOnly(node: AccessibilityNodeInfo): Boolean {
+        val actions = node.actionList.map { it.id }
+        val up = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id in actions ||
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id in actions
+        val sideways = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id in actions ||
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id in actions
+        val row = node.collectionInfo?.let { it.rowCount <= 1 && it.columnCount > 1 } ?: false
+        return (sideways && !up) || row
     }
 
     /** Listens for window changes (the accessibility service may have started after the session). */
