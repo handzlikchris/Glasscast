@@ -38,6 +38,11 @@ sealed interface InputCommand {
     data object Pause : InputCommand
     /** It's back on: the video again. */
     data object Resume : InputCommand
+    /**
+     * Once a second: the glasses' video figures, for the stats log ([StatsLog]). Only the names in
+     * [InputProtocol.STATS_FIELDS], each a number or null.
+     */
+    data class Stats(val values: Map<String, Double?>) : InputCommand
 }
 
 /**
@@ -50,6 +55,13 @@ object InputProtocol {
     const val MAX_TEXT_LENGTH = 500
     const val SWIPE_MIN_MS = 50L
     const val SWIPE_MAX_MS = 2000L
+
+    /** The glasses' `stats` fields. Keep in sync with PHONE_STATS_FIELDS (client-web/src/phoneStats.ts). */
+    val STATS_FIELDS = listOf(
+        "fps", "framesShown", "e2eMs", "e2eMaxMs", "arrivalMs", "arrivalMaxMs", "playoutMs", "playoutMaxMs",
+        "jitterBufferMs", "jitterTargetMs", "decodeMs", "kbps", "lost", "lostTotal", "nacks", "plis",
+        "freezes", "freezeMs", "dropped", "keyframes", "rttMs",
+    )
 
     private val NAV = mapOf(
         "back" to NavAction.BACK,
@@ -93,6 +105,7 @@ object InputProtocol {
             "overviewApps" -> if (only(o)) InputCommand.OverviewApps else null
             "controls" -> if (only(o)) InputCommand.Controls else null
             "walk" -> walk(o)
+            "stats" -> stats(o)
             else -> null
         }
     }
@@ -159,6 +172,17 @@ object InputProtocol {
         }
         val unit = (o.opt("unit") as? String)?.let(WalkUnit::of) ?: return null
         return InputCommand.Walk(next, unit)
+    }
+
+    /** Numbers or nulls under the known names only; whatever of them the glasses had. */
+    private fun stats(o: JSONObject): InputCommand? {
+        if (!only(o, *STATS_FIELDS.toTypedArray())) return null
+        val values = LinkedHashMap<String, Double?>()
+        for (name in STATS_FIELDS) {
+            if (!o.has(name)) continue
+            values[name] = if (o.isNull(name)) null else num(o, name) ?: return null
+        }
+        return InputCommand.Stats(values)
     }
 
     private fun typeText(o: JSONObject): InputCommand? {

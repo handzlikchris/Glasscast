@@ -28,6 +28,10 @@ class InputProtocolTest {
         assertEquals(null, InputProtocol.parse("""{"type":"end","now":true}"""))
         assertEquals(InputCommand.DoubleTap(0.5, 0.5), InputProtocol.parse("""{"type":"doubleTap","x":0.5,"y":0.5}"""))
         assertEquals(InputCommand.SwitchApp(previous = true), InputProtocol.parse("""{"type":"switchApp","dir":"previous"}"""))
+        assertEquals(
+            InputCommand.Stats(mapOf("fps" to 29.5, "e2eMs" to null, "jitterBufferMs" to 106.4)),
+            InputProtocol.parse("""{"type":"stats","fps":29.5,"e2eMs":null,"jitterBufferMs":106.4}"""),
+        )
         assertEquals(InputCommand.SwitchApp(previous = false), InputProtocol.parse("""{"type":"switchApp","dir":"next"}"""))
         assertEquals(
             InputCommand.Touch(TouchPhase.MOVE, 0.25, 1.0),
@@ -76,6 +80,9 @@ class InputProtocolTest {
             """{"type":"walk","dir":"up","unit":"item"}""",
             """{"type":"walk","dir":"next","unit":"script"}""",
             """{"type":"walk","dir":"next","unit":"item","package":"com.example"}""",
+            """{"type":"stats","fps":"30"}""",
+            """{"type":"stats","fps":30,"app":1}""",
+            """{"type":"stats","fps":{"a":1}}""",
         ).forEach { assertNull(it, InputProtocol.parse(it)) }
     }
 }

@@ -91,6 +91,8 @@ class ScreenSession(
         private const val WALK_SETTLE_MS = 100L
         /** The longest a walk waits for the page to stop scrolling before answering. */
         private const val WALK_MAX_WAIT_MS = 1_000L
+        /** The stats log gets a line from each side this often. */
+        private const val STATS_MS = 1_000L
 
         @Volatile
         private var initialized = false
@@ -102,6 +104,7 @@ class ScreenSession(
             )
             initialized = true
         }
+    }
     }
 
     private val egl = EglBase.create()
@@ -145,6 +148,8 @@ class ScreenSession(
     private var lastHeard = 0L
     private var windowStart = 0L
     private var windowCount = 0
+    private val stats = StatsLog(context.getExternalFilesDir("stats"), java.util.UUID.randomUUID().toString().take(8))
+    private val senderStats = SenderStats()
 
     init {
         initialize(context)
@@ -212,8 +217,10 @@ class ScreenSession(
                 }, sdp)
             }
         }, MediaConstraints())
+        stats.event("start", "screenWidth" to screenWidth, "screenHeight" to screenHeight)
         watch()
         repeatWhileStill()
+        logStats()
     }
 
     /** The glasses' answer, if it's MACed with this session's key (else the session ends). */
@@ -259,6 +266,7 @@ class ScreenSession(
     private fun end(reason: String) {
         if (closed) return
         Log.i(TAG, "session ended: $reason")
+        stats.event("end", "reason" to reason)
         onEnded(reason)
     }
 
@@ -268,6 +276,20 @@ class ScreenSession(
             if (closed) return@postDelayed
             if (!paused && System.nanoTime() - crop.lastFrameAtNs >= STILL_REPEAT_MS * 1_000_000) helper.forceFrame()
             repeatWhileStill()
+        }
+    }
+
+    /** Once a second while the video runs: the phone's figures to the stats log ([SenderStats]). */
+    private fun logStats() {
+        postDelayed(STATS_MS) {
+            if (closed) return@postDelayed
+            if (connected && !paused) {
+                pc.getStats { report ->
+                    val entries = report.statsMap.values.map { StatEntry(it.id, it.type, it.members) }
+                    post { if (!closed) stats.write("phone", senderStats.next(entries, System.currentTimeMillis())) }
+                }
+            }
+            logStats()
         }
     }
 
@@ -308,8 +330,10 @@ class ScreenSession(
         if (++windowCount > MAX_INPUT_PER_SECOND) return
         lastHeard = now
         val command = InputProtocol.parse(raw) ?: return
+        logInput(command)
         val input = InputService.instance
         when (command) {
+            is InputCommand.Stats -> stats.write("glasses", command.values)
             is InputCommand.Ping -> send(JSONObject().put("type", "pong").put("t", command.t))
             is InputCommand.End -> end("ended on the glasses")
             is InputCommand.Pause -> setPaused(true)
@@ -345,10 +369,32 @@ class ScreenSession(
         }
     }
 
+    /**
+     * What the glasses asked for, as an event in the stats log (its kind only: no text, no
+     * position), so a slow second can be lined up with the tap or Back that changed the screen.
+     */
+    private fun logInput(command: InputCommand) {
+        val kind = when (command) {
+            is InputCommand.Tap -> "tap"
+            is InputCommand.DoubleTap -> "doubleTap"
+            is InputCommand.LongPress -> "longPress"
+            is InputCommand.Touch -> if (command.phase == TouchPhase.MOVE) return else "touch-${command.phase.name.lowercase()}"
+            is InputCommand.Swipe -> "swipe"
+            is InputCommand.Nav -> "nav-${command.action.name.lowercase()}"
+            is InputCommand.Key -> "key-${command.key.name.lowercase()}"
+            is InputCommand.TypeText -> "typeText"
+            is InputCommand.SwitchApp -> "switchApp"
+            is InputCommand.Walk -> "walk"
+            else -> return
+        }
+        stats.event("input", "kind" to kind)
+    }
+
     /** Stops or restarts the video (the encoding goes inactive); the capture and the channel stay. */
     private fun setPaused(on: Boolean) {
         if (paused == on) return
         paused = on
+        stats.event(if (on) "pause" else "resume")
         val parameters = videoSender.parameters
         parameters.encodings.forEach { it.active = !on }
         videoSender.setParameters(parameters)
@@ -361,6 +407,7 @@ class ScreenSession(
     private fun pickApp() {
         picking = true
         crop.region = Region.FULL
+        stats.event("overview")
         helper.forceFrame()
         sendScreen()
         InputService.instance?.onAppFront = { pkg -> post { if (!closed) appPicked(pkg) } }
@@ -376,6 +423,7 @@ class ScreenSession(
     private fun setRegion(region: Region) {
         picking = false
         crop.region = region
+        stats.event("crop", "width" to (region.width * screenWidth).toInt(), "height" to (region.height * screenHeight).toInt())
         // The new crop shows at once, not with the screen's next change.
         helper.forceFrame()
         sendScreen()
