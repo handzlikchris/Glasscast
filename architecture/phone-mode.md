@@ -171,6 +171,7 @@ the companion's setup screen, **Pair again** on the glasses' ended screen.
 | Overview swipes | While the app overview is open (`picking`), the companion's swipes stop and hold still 150 ms before lifting (`settle`), so they carry no fling speed and the overview snaps one app on | Swipes that lifted while moving flung two apps on, whatever their length and speed (2026-09-30) |
 | Still screen | The capture makes frames only when the screen changes, so the companion sends the last one again (`SurfaceTextureHelper.forceFrame`) after 400 ms without one, and at once when the crop changes; `CropProcessor` keeps the timestamps rising (libwebrtc drops a frame that isn't newer) | Without it a frame the encoder dropped or the network lost stayed on the glasses until something moved: seconds of a stale page until a scroll (2026-09-30). The repeats of an unchanged screen are tiny |
 | Codec | H.264 preferred (hardware on the S25, proven decode on the glasses), VP8 fallback | Same as the PC path |
+| Playout delay | Every frame carries the RTP playout-delay extension at 0/0 (field trial `WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/`): the glasses show a frame as soon as it's decoded, with no jitter buffer. `adb shell setprop log.tag.GlasscastBuffered VERBOSE` turns it off for the next session, to compare (`INFO` undoes it) | Chrome sizes its jitter buffer from the biggest frames it has seen and forgets them slowly: in PC sessions on the LAN it held frames 19 ms until the first big frame (≥ 20 KB, an app switch) and ~106 ms after it, for the rest of the session (stats log, 2026-09-27/28). Screen video is all tiny frames and a few huge ones (2026-12-01) |
 | Type | The PC session's `TypePanel`, same steps: text box and composer → **Send text** → **Send** (keys: Send, ⏎, ⌫). Send presses the app's own send button: a clickable view labelled "Send" or "Send …", the one nearest the text field (Claude, ChatGPT and WhatsApp take Enter as a new line); else the field's editor action (send/go/done); else Enter. ⏎ is a plain Enter. For 0.8 s after the panel moves focus to Send text or Send, that button ignores presses (`guardMs`) | Same habit on both targets; the composer's Insert pinch reached the page late on the S25 |
 | Glasses controls | Pinch-drag moves the cursor, a pinch taps. Swipes from `swipes.ts`, shared with PC sessions. Bar: Apps · Back · Home · Notif · Type · ↕ · ✦ · ? · End, opened with Apps focused (so Back then a pinch is the app overview from anywhere; 2026-10-05). ↕ sets how far a scroll swipe goes for the app shown: 150/100/75/50/25 % of the first swipe, 75 % to start, kept in localStorage by app name apart from the PC's levels; ✦ turns the app's profile on or off ([app-profiles.md](app-profiles.md)); ? shows the shortcuts; End returns to the PC/Phone choice | Same habits on both targets |
 | What the glasses see | Always the app in front: the phone crops to its window (a pop-up view, a split-screen half, or the whole screen) and follows it. When that app leaves the screen (it opened another, or Home and another app), the app in front is followed instead (`appToFit`: the top floating window's app, else the active one); with none, the whole screen. No Region or Fit (removed 2026-09-30, user's choice: never used) | Nothing to set up; a hand-placed crop went stale as soon as the app changed |
@@ -242,7 +243,9 @@ Phone → glasses (`CompanionProtocol.cs`): `pairKey{key}`, `paired`, `pairFaile
   sign the glasses are there), `end{}` (End on the glasses), `pause{}` / `resume{}` (the glasses'
   page hidden and shown again, e.g. the display turned off and on: the phone stops and restarts
   the video, keeps the session and the capture, and waits up to 10 min for the glasses while
-  paused instead of 15 s; 2026-11-12).
+  paused instead of 15 s; 2026-11-12), `stats{...}` (once a second while visible: the glasses'
+  video figures for the phone's stats log, numbers or null under fixed names only; see
+  "Measuring").
 - Phone → glasses: `screen{width, height, region, app?, pkg?}` (the crop, the followed app's name
   and its package, which picks its profile), `controls{pkg, items}` and `walked{pkg, item?}`
   (items `{x, y, w, h, kind, label, id}`, boxes 0..1 in the frame; a field's label is its hint,
@@ -253,6 +256,38 @@ Phone → glasses (`CompanionProtocol.cs`): `pairKey{key}`, `paired`, `pairFaile
   `bye{reason}` just before it closes: `stopped` (Stop / End session on the phone), `capture`
   (the phone locked or its capture chip was tapped), `replaced` (newer glasses), `silent`.
 - The companion parses these as strictly as `ControlProtocol` does.
+
+## Measuring (stats log, 2026-12-01)
+
+Phone sessions have their own stats log, kept **on the phone** (the PC isn't in the path):
+`/sdcard/Android/data/uk.co.reliablesolutions.glassesremote.companion/files/stats/stats-yyyy-MM-dd.jsonl`,
+read with `adb pull` (two weeks kept). One JSON line per second per side and one per event, each
+with `t`, `session` (random, per session) and `kind`:
+
+- `glasses` (sent by the glasses as `stats`, `phoneStats.ts`): `e2eMs`/`e2eMaxMs` = the phone's
+  capture → shown on the glasses, split into `arrivalMs` (capture → last packet here: the phone's
+  encoder and pacer and the link) and `playoutMs` (last packet → shown: jitter buffer, decode,
+  drawing). From `requestVideoFrameCallback`: `captureTime` (Chrome's estimate of the sender's
+  capture time from its RTCP reports, no clock sync of ours), `receiveTime`, `expectedDisplayTime`;
+  all averaged over that second (max = the slowest frame). Then the receiver's counters:
+  `jitterBufferMs` (per frame), `jitterTargetMs` (what the buffer aimed for), `decodeMs`, `kbps`,
+  `lost`/`lostTotal`, `nacks`, `plis`, `freezes`/`freezeMs`, `dropped`, `keyframes`, `fps`,
+  `framesShown`, `rttMs` (the media path's ICE round trip).
+- `phone` (`SenderStats.kt`, from libwebrtc's getStats): `captureFps` (frames into the encoder,
+  repeats of a still screen included), `encodedFps`, `sentFps`, `kbps`, `targetKbps` (the
+  encoder's target), `availKbps` (the bandwidth estimate), `frameKb` (average), `encodeMs`,
+  `pacerMs` (average time a packet waited in the pacer), `qp`, `limit` (quality held back by:
+  0 none, 1 cpu, 2 bandwidth, 3 other), `hugeFrames`, `keyframes`, `nacks`, `plis`, `resentKb`
+  (totals), `lossPct`, `rttMs`, `width`/`height`.
+- `event`: `start` (`zeroPlayoutDelay`, screen size), `negotiated` (`playoutDelayExt`,
+  `captureTimeExt`: whether the answer took those header extensions), `crop` (the followed
+  window's size: an app changed), `overview`, `input` (`kind` only: `tap`, `swipe`, `nav-back`,
+  `touch-down`, ...; never text or positions), `pause`, `resume`, `end` (`reason`).
+
+The glasses' status bar shows `video n ms` (capture → shown, the last second's average; `buf n
+ms`, the glasses' part only, where the browser gives no capture time) next to the ping, which
+only measures the DataChannel's round trip. Only numbers and fixed names go into the message and
+the log, as on the PC.
 
 ## Security (additions to the invariants in CLAUDE.md)
 
@@ -297,7 +332,7 @@ Phone → glasses (`CompanionProtocol.cs`): `pairKey{key}`, `paired`, `pairFaile
 | P3b | **Pairing on the phone, sessions that outlive the server** (2026-09-29) | done; pairing works on the device. Offline sessions: not possible (Meta) |
 | P4 | Region: fit to the top app window, Samsung pop-up view, the PC-style Region mode. Region and Fit were built, then **removed 2026-09-30**: the view always follows the app in front. Rotation and opening apps in pop-up view still to do | yes |
 | P5 | On the go: keep the screen on while live, lock handling | yes |
-| P6 | Later: the phone's sound (`AudioPlaybackCapture`), stats figures, a fake phone in the e2e harness | yes |
+| P6 | Stats log on the phone (done 2026-12-01, see "Measuring"). Later: the phone's sound (`AudioPlaybackCapture`), a fake phone in the e2e harness | yes |
 
 ## Research notes (2026-09-27; verify on the S25)
 
@@ -338,6 +373,8 @@ Phone → glasses (`CompanionProtocol.cs`): `pairKey{key}`, `paired`, `pairFaile
 | `client-web/src/phoneProtocol.ts` | DataChannel messages, parser, frame mapping, swipes |
 | `android-companion/…/GlassesRelay.kt` | The phone's side of a relay: pairing prompt, proof, hands over the session key |
 | `android-companion/…/GlassesTrust.kt` | The crypto (same vector as `phoneTrust.test.ts`) |
+| `client-web/src/phoneStats.ts` | The glasses' per-second video figures (`stats`), the status bar's `video n ms` |
+| `android-companion/…/SenderStats.kt`, `StatsLog.kt` | The phone's figures from getStats; the stats log file |
 | `android-companion/` | The rest of the companion app (see its README) |
 
 Tests: `tests/Phone/PhoneEndpointTests.cs` (a fake companion over real sockets: relay both ways,

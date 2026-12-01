@@ -315,6 +315,10 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   `linkTestKbps` = link test step, 0 outside it, `audioOn` 1/0, `audioKbps` Opus payload sent,
   `audioPackets`) and `event` (start with `lanOffered`, mediaPath with `lan` = whether the video
   went over the LAN, setMode, switchApp, setAudio with `on`, end). The e2e harness writes to `%TEMP%\glasses-e2e-stats` instead.
+- **Phone sessions** log on the phone instead (`Android/data/<companion>/files/stats/`, `adb
+  pull`): both sides' figures and events, capture → shown split into the phone-and-link and
+  glasses parts; fields in `architecture/phone-mode.md`, "Measuring". The glasses' `stats` fields
+  are kept in sync between `PHONE_STATS_FIELDS` (`phoneStats.ts`) and `InputProtocol.STATS_FIELDS`.
 - **Link test (diagnostic):** run the server with `Media__LinkTestOnStart=true` (env var, or
   `Media:LinkTestOnStart` in appsettings.Local.json) and every session starts with ~15 s of a
   noise pattern at 500/1000/2000/4000/8000 kbit/s. Compare the `pc` `kbps` with the glasses'
@@ -558,6 +562,8 @@ or a commit message: the repo is going public. Tracked files use `glasses.exampl
 - **Task briefs for new sessions live in `.claude/tasks/`.** Start there when asked to "pick up
   the task". `square-screen-keyboard.md` (2026-09-29, idea): a smaller keyboard on the phone's square screen
   (switch keyboards with Square/Reset, or an invisible keyboard in the companion).
+  `phone-screen-off.md` (2026-12-01, idea, after the latency work): the phone's panel dark
+  during a session without locking (which ends the capture), for the battery.
   `phone-direct-dat.md` (2026-09-29): a native DAT glasses app instead of the web app was
   **looked at and not pursued** (no live video in DAT Display; the companion already is the
   native app); lists extras for later (mic dictation, cards, buttons, camera). `companion-sensor-bridge.md` (phone companion app relaying the glasses' camera and
