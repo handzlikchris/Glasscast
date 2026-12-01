@@ -19,12 +19,15 @@ type Phase =
   | { kind: 'sensors' }
   | { kind: 'pairing'; target: SessionTarget; attempt: number }
   | { kind: 'session'; target: SessionTarget; attempt: number; pairAgain?: boolean }
-  | { kind: 'ended'; target: SessionTarget; reason: string };
+  /** `retry`: a phone session that lost its connection reconnects by itself (AutoReconnect). */
+  | { kind: 'ended'; target: SessionTarget; reason: string; retry?: boolean };
 
 export function App() {
   // First the choice: this PC, or the phone through its companion app. The last one is focused,
   // so it's a single pinch after a restart.
   const [phase, setPhase] = useState<Phase>({ kind: 'choose' });
+  /** Automatic reconnects in a row without a session that lasted (AutoReconnect). */
+  const autoRetries = useRef(0);
   // A hosted relay offers the phone only; until the server says, no choice is shown.
   const [features, setFeatures] = useState<Features | null>(null);
   useEffect(() => {
@@ -101,7 +104,12 @@ export function App() {
       );
 
     case 'session': {
-      const onEnded = (reason: string) => setPhase({ kind: 'ended', target: phase.target, reason });
+      const onEnded = (reason: string, retry = false) => {
+        // A session that lasted a while starts the count of automatic reconnects again.
+        if (Date.now() - phase.attempt > RETRY_RESET_MS) autoRetries.current = 0;
+        const auto = retry && phase.target === 'phone' && autoRetries.current < MAX_AUTO_RETRIES;
+        setPhase({ kind: 'ended', target: phase.target, reason, retry: auto });
+      };
       // End on the bar: straight back to the choice, not the ended screen (whose focused
       // Reconnect a pinch would press at once).
       const onLeave = () => {
@@ -116,8 +124,11 @@ export function App() {
     }
 
     case 'ended': {
-      // Never automatic: reconnecting is your choice. Remembered glasses need no approval for it.
+      // Reconnecting is your choice (Reconnect), except a phone session that lost its connection
+      // (the glasses' display off, mostly): that one comes back by itself once the display is on
+      // (user, 2026-12-01). Remembered glasses need no approval for it.
       const phone = phase.target === 'phone';
+      const reconnect = () => setPhase({ kind: 'session', target: phase.target, attempt: Date.now() });
       const remembered = phone ? loadPairing() !== null : isDeviceRemembered();
       const pairAgain = () => {
         if (phone) {
@@ -131,8 +142,16 @@ export function App() {
         <main className="ended">
           <h1>Session ended</h1>
           <p>{phase.reason}</p>
+          {remembered && phase.retry && (
+            <AutoReconnect
+              onGo={() => {
+                autoRetries.current++;
+                reconnect();
+              }}
+            />
+          )}
           {remembered && (
-            <button type="button" autoFocus onClick={() => setPhase({ kind: 'session', target: phase.target, attempt: Date.now() })}>
+            <button type="button" autoFocus onClick={reconnect}>
               Reconnect
             </button>
           )}
@@ -147,4 +166,31 @@ export function App() {
       );
     }
   }
+}
+
+/** Automatic reconnects in a row before the ended screen waits for Reconnect. */
+const MAX_AUTO_RETRIES = 3;
+/** A session that lasted this long resets the count. */
+const RETRY_RESET_MS = 30_000;
+/** A moment for the phone's side to wind down before the next session. */
+const AUTO_RECONNECT_DELAY_MS = 1000;
+
+/** Reconnects once the page is visible (the glasses' display back on), after a short pause. */
+function AutoReconnect({ onGo }: { onGo: () => void }) {
+  const onGoRef = useRef(onGo);
+  onGoRef.current = onGo;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const arm = () => {
+      if (document.visibilityState === 'hidden' || timer !== null) return;
+      timer = setTimeout(() => onGoRef.current(), AUTO_RECONNECT_DELAY_MS);
+    };
+    arm();
+    document.addEventListener('visibilitychange', arm);
+    return () => {
+      document.removeEventListener('visibilitychange', arm);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
+  return <p>Reconnecting…</p>;
 }

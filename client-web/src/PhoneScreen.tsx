@@ -71,7 +71,12 @@ import { PHONE_DOUBLES, SwipeReader, phoneDoubles, phoneSwipeAction, swipeOf, wa
 interface Props {
   /** Pair with the phone again even if a pairing is remembered. */
   pairAgain?: boolean;
-  onEnded(reason: string): void;
+  /**
+   * The session ended. `retry`: it had connected and then lost the connection (not End, Stop on
+   * the phone, another pair of glasses or the phone's capture stopping), so the app reconnects
+   * by itself (App.tsx).
+   */
+  onEnded(reason: string, retry?: boolean): void;
   /** End on the bar: back to the PC/Phone choice. */
   onLeave(): void;
 }
@@ -252,26 +257,32 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
   // ---- connection ----
   useEffect(() => {
     let ended = false;
-    const end = (reason: string) => {
+    /** The DataChannel opened at least once: a later loss is worth reconnecting by itself. */
+    let everConnected = false;
+    const end = (reason: string, retry = false) => {
       if (ended) return;
       ended = true;
-      onEndedRef.current(reason);
+      onEndedRef.current(reason, retry && everConnected);
     };
 
     let connector: PhoneConnector | null = null;
     const link = new PhoneLink((candidate) => connector?.sendCandidate(candidate), videoRef.current!, {
       onState: (state) => {
         setMedia(state);
-        if (state === 'failed') end('The video connection to the phone failed.');
+        // Typically the glasses' display was off: their page stopped answering and the phone gave up.
+        if (state === 'failed') end('The video connection to the phone failed.', true);
       },
       onChannel: (open) => {
         setChannelOpen(open);
         if (open) {
+          everConnected = true;
           lastHeard.current = performance.now();
           // Reached directly: the relay (and the server) aren't needed any more.
           connector?.connected();
         } else {
-          end(bye.current ? describeBye(bye.current) : 'The connection to the phone closed.');
+          // The phone's own reasons (Stop, other glasses, capture stopped) stay ended; a bare loss reconnects.
+          const reason = bye.current;
+          end(reason ? describeBye(reason) : 'The connection to the phone closed.', reason === null || reason === 'silent');
         }
       },
       onMessage: (message: FromPhone) => {
@@ -328,7 +339,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
       if (link.send({ type: 'ping', t: Date.now() })) {
         // Not while hidden: the page's timers may be throttled, and the phone waits for us then.
         const silent = document.visibilityState !== 'hidden' && performance.now() - lastHeard.current > SILENT_MS;
-        if (silent) end('The phone stopped answering (out of range, or its app stopped).');
+        if (silent) end('The phone stopped answering (out of range, or its app stopped).', true);
       } else {
         connector?.ping();
       }
@@ -355,7 +366,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
         // Connected: pause (the phone stops the video and waits). Not yet: end, as before.
         paused = link.send({ type: 'pause' });
         hiddenTimer = paused
-          ? setTimeout(() => end('The display was off for 10 minutes, so the session ended.'), PAUSED_MS)
+          ? setTimeout(() => end('The display was off for 10 minutes, so the session ended.', true), PAUSED_MS)
           : setTimeout(() => end('The session was closed while the app was hidden.'), HIDDEN_MS);
       } else if (hiddenTimer !== null) {
         clearTimeout(hiddenTimer);

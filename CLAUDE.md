@@ -361,7 +361,10 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   glasses' Reconnect resumes without a new approval. Still one session at a time: a resume only takes over a session of the **same**
   device (closed as `replaced`), never anyone else's, and never while a pairing is pending.
 - The client stores only the brightness level, scroll strengths per app name (PC and phone apart), the phone app profiles switched from their default with ✦ (`glasses.appProfiles`, by package), the ♪ setting, the last target (PC/Phone), the device token (`connection.ts`), the phone pairing `{id, key}` (`phoneTrust.ts`) and the phone's id on the server (`phoneRoute.ts`, not a secret) (localStorage;
-  never in React state, URLs or logs). Reconnecting is a user choice (Reconnect button); after a
+  never in React state, URLs or logs). Reconnecting is a user choice (Reconnect button), except a
+  phone session that had connected and lost its connection (the glasses' display off, mostly):
+  it reconnects by itself once the page is visible again, at most 3 times in a row (user,
+  2026-12-01; never after End, Stop on the phone, other glasses or the capture stopping). After a
   page (re)load one pinch on the first screen (last target focused) resumes.
 - Exact Origin allowlist on both sockets; `AllowedHosts`; `Web:AllowSameOrigin` is forced off
   outside Development.
