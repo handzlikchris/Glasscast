@@ -398,6 +398,17 @@ then, so the box's map also goes left to + and right to the microphone.
 | microphone | message box | | model picker | send | tap |
 | send | message box | | microphone | | tap |
 
+**Claude's action grid** (Back from the view; "The action grid" above; user's choices,
+2026-12-01):
+
+| Cell | Label | Does |
+| --- | --- | --- |
+| centre | ● Mic / Send | the long hold's controls: **Send dictation** while Claude listens, else the **microphone** |
+
+Still to add once seen in UI dumps: **up**, the artifact (open the artifact view, or close it
+when open), and **down**, to the end of the chat. The message box, + and the model picker stay
+off the grid (the user doesn't need them there).
+
 - If a button is missing (a different screen, or Claude swaps one), the map's lists ("the first
   of these on screen") skip to the next one without a second map.
 - Once Claude's own menus are open (after + or the model picker), the highlight ends and they
