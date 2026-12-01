@@ -310,6 +310,8 @@ class ScreenSession(
             // A finger still down (the glasses left mid-drag) comes up.
             input.releaseTouch()
         }
+        // The phone's own animation settings back (they were off while live).
+        Animations.restore(context)
         runCatching { capturer.stopCapture() }
         runCatching { channel.close() }
         pc.dispose()
@@ -729,7 +731,12 @@ class ScreenSession(
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) {
             Log.i(TAG, "connection $newState")
             when (newState) {
-                PeerConnection.PeerConnectionState.CONNECTED -> post { InputService.instance?.keepScreenOn(true) }
+                PeerConnection.PeerConnectionState.CONNECTED -> post {
+                    if (!closed) {
+                        InputService.instance?.keepScreenOn(true)
+                        stats.event("animations", "off" to Animations.off(context))
+                    }
+                }
                 PeerConnection.PeerConnectionState.FAILED -> post { end("connection failed") }
                 else -> {}
             }

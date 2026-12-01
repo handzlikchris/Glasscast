@@ -130,6 +130,8 @@ class CompanionService : Service() {
         prefs = Prefs(this)
         thread = HandlerThread("companion").also { it.start() }
         handler = Handler(thread.looper)
+        // No session yet: animation settings a session left off (the app died mid-session) go back.
+        Animations.restore(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Companion", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(ASK_CHANNEL_ID, "Glasses requests", NotificationManager.IMPORTANCE_HIGH))
