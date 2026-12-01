@@ -64,9 +64,25 @@ class ScreenSession(
          * all, to debug a profile on the device. Labels never go to the log otherwise.
          */
         private const val DEBUG_TAG = "GlasscastControls"
+        /**
+         * The capture's rate and the encoder's cap. The S25's screen runs at 120 Hz and the capture
+         * follows it, so without the cap the encoder sent up to 120 frames a second while the
+         * glasses showed 15-20: the bits were spread over frames nobody saw, and the queue grew
+         * (stats log, 2026-12-01).
+         */
         private const val FPS = 30
         /** Enough for a sharp 600-pixel screen of text; libwebrtc adapts below it. */
         private const val MAX_BITRATE_BPS = 2_500_000
+        /**
+         * Where libwebrtc's bandwidth estimate starts (its own default is 300 kbit/s), and the
+         * least it falls to. From 300 it took ~40 s to reach 2.5 Mbit/s on the glasses' link,
+         * which carried 5.6 Mbit/s and more; until then every screen change queued in the pacer
+         * for 1-2 s (stats log, 2026-12-01). The glasses' link is the phone's own Wi-Fi Direct
+         * group, so starting near the cap is safe; over Bluetooth (the phone's Wi-Fi off) it
+         * would overshoot, but that lags badly anyway (architecture/phone-mode.md).
+         */
+        private const val START_BITRATE_BPS = 2_500_000
+        private const val MIN_BITRATE_BPS = 1_000_000
         /** Glasses input per second (a held drag sends ~25 touch moves a second; the rest are few). */
         private const val MAX_INPUT_PER_SECOND = 120
         /** Window changes come in bursts while a pop-up is dragged: refit once they settle a little. */
@@ -216,7 +232,10 @@ class ScreenSession(
         val parameters = transceiver.sender.parameters
         // Screens are text: drop frames rather than resolution when the link is short.
         parameters.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION
-        parameters.encodings.forEach { it.maxBitrateBps = MAX_BITRATE_BPS }
+        parameters.encodings.forEach {
+            it.maxBitrateBps = MAX_BITRATE_BPS
+            it.maxFramerate = FPS
+        }
         transceiver.sender.setParameters(parameters)
         videoSender = transceiver.sender
 
@@ -238,7 +257,11 @@ class ScreenSession(
                 }, sdp)
             }
         }, MediaConstraints())
-        stats.event("start", "zeroPlayoutDelay" to zeroPlayoutDelay, "screenWidth" to screenWidth, "screenHeight" to screenHeight)
+        pc.setBitrate(MIN_BITRATE_BPS, START_BITRATE_BPS, MAX_BITRATE_BPS)
+        stats.event(
+            "start", "zeroPlayoutDelay" to zeroPlayoutDelay, "screenWidth" to screenWidth, "screenHeight" to screenHeight,
+            "maxFps" to FPS, "startKbps" to START_BITRATE_BPS / 1000, "minKbps" to MIN_BITRATE_BPS / 1000,
+        )
         watch()
         repeatWhileStill()
         logStats()
