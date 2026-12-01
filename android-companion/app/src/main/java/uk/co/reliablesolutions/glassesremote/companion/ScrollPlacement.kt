@@ -12,10 +12,16 @@ data class SwipeLine(val x1: Float, val y1: Float, val x2: Float, val y2: Float)
  * start on something that doesn't scroll is moved, same length and direction, into the scrollable
  * area in the cursor's column (else the biggest one); one already starting on a scrollable area
  * stays where it is. Pure, so it's tested without a phone.
+ *
+ * Only the inner scrolling areas count: an area that holds another taking a good part of it (a
+ * screen-wide wrapper around the chat and the message box) is left out, or a swipe on the box
+ * would count as "already on a scrollable area" and stay there (2026-12-01: no swipe was moved).
  */
 object ScrollPlacement {
     /** Keeps a moved swipe this far (of the area's height) from the area's edges. */
     private const val MARGIN = 0.08f
+    /** An area holding another of at least this share of its size is a wrapper, not a list. */
+    private const val WRAPPER_SHARE = 0.4
 
     /**
      * [scrollables]: the boxes of the app's scrollable areas that scroll up and down, on screen.
@@ -24,7 +30,7 @@ object ScrollPlacement {
     fun place(swipe: SwipeLine, scrollables: List<Box>): SwipeLine {
         val dy = swipe.y2 - swipe.y1
         if (abs(dy) <= abs(swipe.x2 - swipe.x1)) return swipe
-        val areas = scrollables.filter { !it.flat }
+        val areas = inner(scrollables.filter { !it.flat })
         if (areas.any { it.contains(swipe.x1, swipe.y1) }) return swipe
         val inColumn = areas.filter { swipe.x1 >= it.left && swipe.x1 <= it.right }
         val area = (inColumn.ifEmpty { areas }).maxByOrNull { (it.right - it.left).toLong() * (it.bottom - it.top) } ?: return swipe
@@ -38,6 +44,13 @@ object ScrollPlacement {
         val x = swipe.x1.coerceIn(area.left + 1f, area.right - 1f)
         return SwipeLine(x, centre - half, x, centre + half)
     }
+
+    /** The areas that don't wrap another big one (see [WRAPPER_SHARE]). */
+    fun inner(areas: List<Box>): List<Box> = areas.filter { outer ->
+        areas.none { it !== outer && it != outer && it.within(outer) && area(it) >= WRAPPER_SHARE * area(outer) }
+    }
+
+    private fun area(b: Box): Double = (b.right - b.left).toDouble() * (b.bottom - b.top)
 
     private fun Box.contains(x: Float, y: Float) = x >= left && x < right && y >= top && y < bottom
 }

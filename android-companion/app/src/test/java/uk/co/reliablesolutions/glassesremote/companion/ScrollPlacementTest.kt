@@ -46,6 +46,21 @@ class ScrollPlacementTest {
     }
 
     @Test
+    fun a_screen_wide_wrapper_around_chat_and_box_doesnt_count_as_the_place_to_scroll() {
+        val wrapper = Box(0, 0, 1080, 1080)
+        val placed = ScrollPlacement.place(SwipeLine(540f, 1026f, 540f, 743f), listOf(wrapper, chat))
+        assertEquals(true, placed.y1 < 745f && placed.y2 > 130f)
+    }
+
+    @Test
+    fun a_small_scroller_inside_the_chat_leaves_the_chat_in_play() {
+        val codeBlock = Box(40, 300, 1040, 420)
+        assertEquals(listOf(chat, codeBlock), ScrollPlacement.inner(listOf(chat, codeBlock)))
+        val placed = ScrollPlacement.place(SwipeLine(540f, 1026f, 540f, 743f), listOf(chat, codeBlock))
+        assertEquals(true, placed.y1 < 745f && placed.y2 > 130f)
+    }
+
+    @Test
     fun sideways_swipes_and_screens_with_nothing_scrollable_are_left_alone() {
         val sideways = SwipeLine(800f, 1000f, 200f, 1000f)
         assertEquals(sideways, ScrollPlacement.place(sideways, listOf(chat)))
