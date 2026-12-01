@@ -449,7 +449,9 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
       clearHighlight();
     }
     if (focus === 'bar') {
-      barRef.current?.querySelector('button')?.focus();
+      // Held: the glasses reset focus right after a Back, and Apps lost it (2026-12-01).
+      const apps = barRef.current?.querySelector('button');
+      if (apps) focusHeld(apps, () => focusRef.current === 'bar');
     } else if (focus !== 'type' && document.activeElement instanceof HTMLElement) {
       // (Type: the panel focuses and clicks its box itself, inside the pinch that opened it.)
       document.activeElement.blur();
@@ -900,20 +902,21 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
   };
 
   /**
-   * Moves focus for you and holds it briefly: the glasses reset focus (to the first bar button,
-   * the phone's Back) when the composer closes. A swipe of yours in the meantime lets go.
+   * Moves focus for you and holds it briefly: the glasses reset focus when the composer closes
+   * and right after a Back (which opens the bar). A swipe of yours in the meantime lets go, and so
+   * does leaving the place it was for ([wanted]).
    */
-  const focusHeld = (el: HTMLElement) => {
+  const focusHeld = (el: HTMLElement, wanted: () => boolean = () => true) => {
     el.focus({ preventScroll: true });
     let swiped = false;
     const onKey = () => (swiped = true);
     document.addEventListener('keydown', onKey, true);
-    for (const delay of [50, 150, 300, 500]) {
+    for (const delay of [50, 150, 300, 500, 800]) {
       setTimeout(() => {
-        if (!swiped && el.isConnected && document.activeElement !== el) el.focus({ preventScroll: true });
+        if (!swiped && wanted() && el.isConnected && document.activeElement !== el) el.focus({ preventScroll: true });
       }, delay);
     }
-    setTimeout(() => document.removeEventListener('keydown', onKey, true), 600);
+    setTimeout(() => document.removeEventListener('keydown', onKey, true), 900);
   };
 
   const endSession = () => {
