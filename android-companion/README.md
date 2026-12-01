@@ -54,6 +54,12 @@ Or open `android-companion/` in Android Studio.
    settings the number row and suggestion strip off. Typing comes from the glasses, so the keyboard
    only needs to stay out of the way. (Switching keyboards with the square screen, or an invisible
    keyboard in the companion: `.claude/tasks/square-screen-keyboard.md`.)
+6. Optional, **no consent prompt and a dark screen: [Shizuku](https://shizuku.rikka.app/).**
+   Install it, start it (in Shizuku: **Start via Wireless debugging**, pairing once through
+   Developer options → Wireless debugging → Pair device with pairing code; or from a PC over adb,
+   with the command Shizuku shows), then on Glasscast's **Shizuku** card **Allow in Shizuku**. The
+   card says **Ready**. Shizuku runs until the phone restarts; start it again then. Details and
+   caveats: the main README, "No prompt, phone screen dark".
 
 ## A session
 
@@ -63,7 +69,10 @@ type it under **Connect glasses** in the companion while it runs. From then on t
 for this phone by its id. The first time (or after Pair again / Forget the glasses), the
 glasses show a code and the phone a notification "Pair glasses? Code …": if the codes match, tap
 **Approve**. Then the phone shows the screen-capture prompt (or a notification to open it): tap
-**Start**. The glasses then see the whole screen; the notification offers
+**Start**. (With Shizuku running and Glasscast allowed in it there's no prompt: the session starts
+at once, and the phone's screen goes dark once the glasses connect; **Screen** on the glasses' bar
+switches it, and it comes back when the session ends.) The glasses then see the whole screen; the
+notification offers
 **End session**, and Android's status-bar chip can stop it too. Locking the phone ends it
 (Android 15+); the companion keeps the screen on while a session is live. Losing the PC doesn't;
 losing the phone's internet does (Meta's app drops the glasses' link), as do 15 s without the
@@ -84,4 +93,10 @@ glasses' ping.
 | `InputService.kt` | Accessibility service: gestures, global actions, text into the focused field, keep screen on |
 | `InputProtocol.kt` | Strict parser for the glasses' DataChannel messages (unit-tested) |
 | `MainActivity.kt` | Setup screen: a status card (companion, server, glasses, input, screen) and one card per step, Material-style with plain views and the device theme's colours; Start/Stop in one button (the first card once paired; before that, Pair leads, and once paired Unpair replaces it); Connect glasses (the connect code); Square screen / Reset screen and the ⓘ setup pop-up |
+| `Shell.kt` | Shizuku: running or not, the permission, binding `ShellService`; the setup screen's Shizuku card reads it |
+| `ShellService.kt`, `IShellService.aidl` | Runs in Shizuku's process with shell rights: mirrors the screen (no MediaProjection, no prompt) and turns the panel off and on (hidden APIs, as scrcpy) |
+| `ShellScreenCapturer.kt` | The Shizuku mirror as a libwebrtc capturer |
+| `Animations.kt` | The phone's animations off while a session is live, its own values back after (needs `WRITE_SECURE_SETTINGS`) |
+| `ScrollPlacement.kt` | Moves a scroll swipe that would start on something that doesn't scroll (a message box) into the scrollable area (unit-tested) |
+| `SenderStats.kt`, `StatsLog.kt` | The phone's stats log (`Android/data/<package>/files/stats/`): both sides' video figures and events (unit-tested) |
 | `DisplayOverride.kt` | Square screen and reset: the window manager's forced size and density (hidden API via HiddenApiBypass; needs `WRITE_SECURE_SETTINGS`, granted once over adb) |

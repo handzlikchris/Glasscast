@@ -112,6 +112,44 @@ That's a one-off: Gboard keeps its size and settings, and stays your keyboard fo
 else on the phone too. Swipe down twice on the glasses to put the keyboard away. A keyboard that switches to a small
 one by itself on the square screen is planned.
 
+#### No prompt, phone screen dark: Shizuku (optional, recommended)
+
+Without help, Android asks you to allow screen sharing on the phone at **every** session, and the
+phone's screen stays lit the whole time (if it locks, the sharing stops). With
+[Shizuku](https://shizuku.rikka.app/) running, the companion skips both:
+
+- **No prompt:** the session starts as soon as the glasses connect.
+- **The phone's screen goes dark** while the glasses are connected. The phone stays awake and
+  unlocked, so the glasses keep showing it, and it uses far less battery. **Screen** on the
+  glasses' control bar lights it up or darkens it again whenever you like; it comes back on by
+  itself when the session ends.
+
+Shizuku is a free, open-source app that gives apps you choose the same rights a computer gets
+over USB debugging (adb), without root. It runs entirely on the phone (no servers), and it needs
+starting again after each phone restart. To set it up:
+
+1. Install [Shizuku](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api)
+   (Play Store or [GitHub](https://github.com/RikkaApps/Shizuku/releases)).
+2. Start it, either way:
+   - **On the phone (no computer):** in Shizuku, **Start via Wireless debugging** and follow its
+     steps. The first time it pairs: Settings → Developer options → **Wireless debugging** →
+     **Pair device with pairing code**, then type the code into Shizuku's notification. Then
+     tap **Start**. The phone must be on some Wi-Fi (no internet needed).
+   - **From a computer:** connect with adb (USB, or `adb connect` over Wi-Fi) and run the
+     command Shizuku shows under **Start by connecting to a computer**.
+3. Open **Glasscast** on the phone: on the **Shizuku** card tap **Allow in Shizuku**, then
+   **Allow**. The card says **Ready**.
+
+After a phone restart, repeat step 2 (the permission from step 3 stays). Until you do, sessions
+work as before, with the prompt. Good to know:
+
+- **Don't press the power button during a session:** the screen is already dark, and the button
+  really puts the phone to sleep and locks it. Use **Screen** on the glasses instead. If the
+  screen ever stays dark after a session, press the power button twice.
+- **A dark screen still takes touches**, so mind where the phone is.
+- **Only allow apps you trust in Shizuku:** each gets adb-level rights over the phone. Turn
+  Wireless debugging off again once Shizuku is running.
+
 ### 2. The glasses: add Glasscast
 
 Scan this with the **phone's camera** (not the glasses). It opens the Meta AI app, which asks
@@ -238,7 +276,13 @@ of yours and can't control the machine it runs on. See [Host it yourself](#host-
 - **Tested on one set:** a Samsung Galaxy S25 (Android 16) with Meta Ray-Ban Display. Other
   Android 11+ phones should work, untested.
 - **The phone stays awake and unlocked** during a session: Android stops screen capture when
-  the phone locks. The companion keeps the screen on while you're connected.
+  the phone locks. The companion keeps the screen on while you're connected; with
+  [Shizuku](#no-prompt-phone-screen-dark-shizuku-optional-recommended) the screen is dark
+  meanwhile, without locking.
+- **Animations are off during a session** (the phone's window, transition and animator scales),
+  so an app opening shows at once instead of a third of a second of motion. Your own settings come
+  back when the session ends. This uses the same one-off permission as
+  [Square screen](#square-screen-recommended-one-off-setup); without it animations stay as they are.
 - **The phone needs internet.** The glasses reach the phone through Meta's app, which drops
   that link when the phone goes offline.
 - **The phone's Wi-Fi must be on** (connected to a network or not): Meta's app links the glasses
