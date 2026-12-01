@@ -6,47 +6,53 @@ import kotlin.math.abs
 data class SwipeLine(val x1: Float, val y1: Float, val x2: Float, val y2: Float)
 
 /**
- * Where a scroll swipe lands. The glasses centre an up/down swipe on their cursor, so with the
- * cursor low in Claude's view a "down" started on its message box and nothing scrolled (2026-12-01:
- * the chat fills only 12-69 % of the frame, the box and its buttons are below). A swipe that would
- * start on something that doesn't scroll is moved, same length and direction, into the scrollable
- * area in the cursor's column (else the biggest one); one already starting on a scrollable area
- * stays where it is. Pure, so it's tested without a phone.
+ * Where a scroll swipe lands: always in the upper middle of the scrolling area, whatever the
+ * cursor's height. The glasses centre an up/down swipe on their cursor, and a "down" (finger
+ * moving up) starts below it, so with the cursor low in Claude the drag began on something that
+ * takes it: the message box, or the band above it (a banner with Dismiss, a queued message).
+ * Claude reports all of that as part of its one scrollable area, from under the header to the
+ * bottom of the screen, so the layout can't say where the scrolling really ends. Measured on the
+ * S25 (2026-12-01, adb swipes in a Claude Code chat): a down swipe starting at y 683 of 1080
+ * never scrolled (fast or slow, centre or left); from y 450 it always did.
  *
- * Only the inner scrolling areas count: an area that holds another taking a good part of it (a
- * screen-wide wrapper around the chat and the message box) is left out, or a swipe on the box
- * would count as "already on a scrollable area" and stay there (2026-12-01: no swipe was moved).
- *
- * And a text field inside an area cuts it: the field takes the drag (Claude's one scrollable area
- * runs from under its header to the bottom of the screen, message box included, UI dump
- * 2026-12-01). A field in the lower half ends the area at the field's top; one in the upper half
- * (a search bar) starts it below the field.
+ * So the swipe keeps its length, direction and column, and moves to centre on [CENTRE_AT] of the
+ * area's height. The area is the smallest scrolling area under the cursor (a list inside a page),
+ * else the biggest in the cursor's column, else the biggest. Areas that wrap another big one (a
+ * screen-wide pager around a list) don't count, and a text field inside an area cuts it (one in
+ * the lower half ends the area at the field's top, one in the upper half starts it below).
+ * Sideways swipes and screens with nothing scrollable are left alone. Pure, so it's tested
+ * without a phone.
  */
 object ScrollPlacement {
-    /** Keeps a moved swipe this far (of the area's height) from the area's edges. */
+    /** Keeps a swipe this far (of the area's height) from the area's edges. */
     private const val MARGIN = 0.08f
+    /** Where in the area's height the swipe is centred: above the middle, away from the bottom's controls. */
+    private const val CENTRE_AT = 0.4f
     /** An area holding another of at least this share of its size is a wrapper, not a list. */
     private const val WRAPPER_SHARE = 0.4
 
     /**
-     * [scrollables]: the boxes of the app's scrollable areas that scroll up and down, on screen.
-     * Sideways swipes and swipes with nothing to move to come back unchanged.
+     * [scrollables]: the boxes of the app's areas that scroll up and down, on screen; [fields]:
+     * its text fields. The cursor is taken as the swipe's middle (the glasses centre it there).
      */
     fun place(swipe: SwipeLine, scrollables: List<Box>, fields: List<Box> = emptyList()): SwipeLine {
         val dy = swipe.y2 - swipe.y1
         if (abs(dy) <= abs(swipe.x2 - swipe.x1)) return swipe
         val areas = inner(scrollables.filter { !it.flat }).map { cut(it, fields) }.filter { !it.flat }
-        if (areas.any { it.contains(swipe.x1, swipe.y1) }) return swipe
-        val inColumn = areas.filter { swipe.x1 >= it.left && swipe.x1 <= it.right }
-        val area = (inColumn.ifEmpty { areas }).maxByOrNull { (it.right - it.left).toLong() * (it.bottom - it.top) } ?: return swipe
+        if (areas.isEmpty()) return swipe
+        val cx = swipe.x1
+        val cy = (swipe.y1 + swipe.y2) / 2
+        val area = areas.filter { it.contains(cx, cy) }.minByOrNull(::area)
+            ?: areas.filter { cx >= it.left && cx <= it.right }.maxByOrNull(::area)
+            ?: areas.maxByOrNull(::area)!!
 
         val height = (area.bottom - area.top).toFloat()
         val margin = height * MARGIN
         val length = minOf(abs(dy), height - 2 * margin)
         if (length <= 0f) return swipe
-        val centre = ((swipe.y1 + swipe.y2) / 2).coerceIn(area.top + margin + length / 2, area.bottom - margin - length / 2)
+        val centre = (area.top + height * CENTRE_AT).coerceIn(area.top + margin + length / 2, area.bottom - margin - length / 2)
         val half = length / 2 * (if (dy > 0) 1 else -1)
-        val x = swipe.x1.coerceIn(area.left + 1f, area.right - 1f)
+        val x = cx.coerceIn(area.left + 1f, area.right - 1f)
         return SwipeLine(x, centre - half, x, centre + half)
     }
 
