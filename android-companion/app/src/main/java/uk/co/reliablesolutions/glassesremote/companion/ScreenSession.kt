@@ -80,6 +80,11 @@ class ScreenSession(
          * for 1-2 s (stats log, 2026-12-01). The glasses' link is the phone's own Wi-Fi Direct
          * group, so starting near the cap is safe; over Bluetooth (the phone's Wi-Fi off) it
          * would overshoot, but that lags badly anyway (architecture/phone-mode.md).
+         *
+         * No ceiling on the estimate itself (only the encoder has one, [MAX_BITRATE_BPS]): the
+         * pacer sends at a multiple of the estimate, so a big frame (an app opening, up to ~80 KB)
+         * leaves as fast as the link allows. Capped at 2.5 Mbit/s the estimate stayed there and
+         * such frames still queued 300-850 ms; uncapped it reached 6.1 Mbit/s (2026-12-01).
          */
         private const val START_BITRATE_BPS = 2_500_000
         private const val MIN_BITRATE_BPS = 1_000_000
@@ -257,7 +262,7 @@ class ScreenSession(
                 }, sdp)
             }
         }, MediaConstraints())
-        pc.setBitrate(MIN_BITRATE_BPS, START_BITRATE_BPS, MAX_BITRATE_BPS)
+        pc.setBitrate(MIN_BITRATE_BPS, START_BITRATE_BPS, null)
         stats.event(
             "start", "zeroPlayoutDelay" to zeroPlayoutDelay, "screenWidth" to screenWidth, "screenHeight" to screenHeight,
             "maxFps" to FPS, "startKbps" to START_BITRATE_BPS / 1000, "minKbps" to MIN_BITRATE_BPS / 1000,
