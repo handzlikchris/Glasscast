@@ -36,6 +36,21 @@ describe('the ? panel', () => {
     expect(generic.find((r) => r.gesture === 'swipe left ×2')).toBeUndefined();
   });
 
+  it("lists an app's action grid under its name: Back first, then each action from the centre out", () => {
+    const grid = {
+      down: { label: 'End', action: { press: ['end'] } },
+      centre: { label: 'Main', action: { press: ['main'] } },
+    };
+    const rows = shortcutRows('phone', { profile: { ...WALK, grid } });
+    const own = rows.slice(1, rows.findIndex((r) => r.gesture === 'Everywhere'));
+    expect(own[0].gesture).toBe('Back (middle pinch)');
+    expect(own[0].action).toContain('action grid');
+    expect(own[1]).toEqual({ gesture: 'grid: centre', action: 'Main (main)' });
+    expect(own[2]).toEqual({ gesture: 'grid: down', action: 'End (end)' });
+    // Without a grid, no grid rows.
+    expect(shortcutRows('phone', { profile: WALK }).some((r) => r.gesture.startsWith('grid'))).toBe(false);
+  });
+
   it("says when the app's own profile is off", () => {
     const rows = shortcutRows('phone', { profile: null, offName: 'Chrome' });
     expect(rows[0]).toEqual({ gesture: 'Chrome profile off (✦ turns it on)', action: '', heading: true });

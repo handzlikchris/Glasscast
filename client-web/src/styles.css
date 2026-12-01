@@ -453,3 +453,37 @@ textarea:focus-visible {
 .probe-row {
   overflow-wrap: anywhere;
 }
+
+/* An app's action grid (apps/grid.ts): 3×3 under the bar, over the phone's video dimmed so its
+   state still shows. Bright on dark (the display is additive); an empty cell is just black. */
+.phone-stage.grid-open video {
+  opacity: 0.35;
+}
+
+.action-grid {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(3, 156px);
+  grid-template-rows: repeat(3, 118px);
+  gap: 10px;
+}
+
+.action-grid button {
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  padding: 6px;
+  font-size: 18px;
+  line-height: 1.15;
+  text-align: center;
+  background: var(--panel);
+}
+
+.action-grid .icon {
+  font-size: 32px;
+  line-height: 1;
+  color: var(--accent);
+}
