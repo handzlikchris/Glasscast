@@ -439,7 +439,7 @@ class ScreenSession(
             is InputCommand.Walk -> "walk"
             else -> return
         }
-        stats.event("input", "kind" to kind)
+        stats.event("input", "input" to kind)
     }
 
     /** Stops or restarts the video (the encoding goes inactive); the capture and the channel stay. */

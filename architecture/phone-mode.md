@@ -283,7 +283,7 @@ with `t`, `session` (random, per session) and `kind`:
 - `event`: `start` (`zeroPlayoutDelay`, screen size, `maxFps`, `startKbps`, `minKbps`), `negotiated` (`playoutDelayExt`,
   `captureTimeExt`: whether the answer took those header extensions), `crop` (the followed
   window's size: an app changed), `overview`, `input` (`kind` only: `tap`, `swipe`, `nav-back`,
-  `touch-down`, ...; never text or positions), `pause`, `resume`, `end` (`reason`).
+  `touch-down`, ... under `input`; never text or positions), `pause`, `resume`, `end` (`reason`).
 
 The glasses' status bar shows `video n ms` (capture → shown, the last second's average; `buf n
 ms`, the glasses' part only, where the browser gives no capture time) next to the ping, which
