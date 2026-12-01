@@ -32,6 +32,8 @@ android {
 
     buildFeatures {
         buildConfig = true
+        // IShellService: the companion's own code run by Shizuku with shell rights (ShellService).
+        aidl = true
     }
 
     buildTypes {
@@ -51,6 +53,10 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // The square screen for the glasses calls the window manager's hidden forced size/density.
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+    // Shizuku (optional on the phone): shell rights for capture without the consent prompt and
+    // the panel off during a session (Shell.kt, ShellService.kt).
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     testImplementation("junit:junit:4.13.2")
     // Android's org.json is a stub in local unit tests; the real one for the parser tests.

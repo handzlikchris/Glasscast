@@ -132,6 +132,8 @@ class CompanionService : Service() {
         handler = Handler(thread.looper)
         // No session yet: animation settings a session left off (the app died mid-session) go back.
         Animations.restore(this)
+        // Shizuku, if it's on the phone: sessions without the consent prompt (Shell.kt).
+        Shell.start()
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Companion", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(ASK_CHANNEL_ID, "Glasses requests", NotificationManager.IMPORTANCE_HIGH))
@@ -287,9 +289,17 @@ class CompanionService : Service() {
         if (session?.connected == false) endSession(bye = null)
     }
 
-    /** Glasses proved they're the paired ones: newer glasses replace a running session. */
+    /**
+     * Glasses proved they're the paired ones: newer glasses replace a running session. With
+     * Shizuku the session starts at once (no consent prompt); else the phone asks.
+     */
     private fun onGlassesAuthorized(sessionKey: ByteArray) {
         endSession(bye = "replaced")
+        val shell = Shell.service
+        if (shell != null) {
+            startSession(sessionKey, Capture.Shell(shell))
+            return
+        }
         authorizedKey = sessionKey
         asking = true
         sendState("asking")
@@ -353,11 +363,15 @@ class CompanionService : Service() {
             setStatus("Declined on the phone")
             return
         }
+        startSession(sessionKey, Capture.Consent(data))
+    }
 
+    private fun startSession(sessionKey: ByteArray, capture: Capture) {
+        val projection = capture is Capture.Consent
         try {
             session = ScreenSession(
                 this,
-                data,
+                capture,
                 sessionKey,
                 signal = { link?.send(it) },
                 post = { block -> handler.post(block) },
@@ -375,7 +389,7 @@ class CompanionService : Service() {
             )
             sendState("live")
             setStatus("Live: the glasses see and control this screen")
-            foreground(projection = true, "Glasses are controlling this phone")
+            foreground(projection, "Glasses are controlling this phone", live = true)
         } catch (e: RuntimeException) {
             Log.e(TAG, "couldn't start the session", e)
             session = null
@@ -418,9 +432,10 @@ class CompanionService : Service() {
         watchers.forEach { it() }
     }
 
-    private fun foreground(projection: Boolean, text: String) {
+    /** [live]: a session runs (End session on the notification), whether or not through MediaProjection. */
+    private fun foreground(projection: Boolean, text: String, live: Boolean = projection) {
         val stop = PendingIntent.getService(
-            this, 1, Intent(this, CompanionService::class.java).setAction(if (projection) ACTION_END_SESSION else ACTION_STOP),
+            this, 1, Intent(this, CompanionService::class.java).setAction(if (live) ACTION_END_SESSION else ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
         val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -430,7 +445,7 @@ class CompanionService : Service() {
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, if (projection) "End session" else "Stop", stop).build())
+            .addAction(Notification.Action.Builder(null, if (live) "End session" else "Stop", stop).build())
             .build()
         val type = when {
             projection -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION

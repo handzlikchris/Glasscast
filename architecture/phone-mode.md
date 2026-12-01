@@ -166,6 +166,7 @@ the companion's setup screen, **Pair again** on the glasses' ended screen.
 | Session life | Independent of the relay once the DataChannel is open; pings both ways | The PC or its internet going away mustn't end it (user's request, 2026-09-29). The phone losing internet still does (Meta, above) |
 | Companion ⇄ server | Registers once and keeps a companion token (hash on the server) and an id. On the PC through the Approve popup (`Companion:Registration` `Approve`); on a hosted relay at once (`Open`, rate-limited, capped by `MaxPhones`) | On the PC nobody else gets a slot. A hosted relay has no one to click, and needn't: the phone is the gate (2026-10-05) |
 | Which phone | Glasses send the phone's id once they know it. Without one they show a **connect code**, typed into the companion (`claim`); the server joins that relay to that phone and tells the glasses its id (`phoneFound`). On the PC with exactly one approved phone, id-less glasses go straight to it | Many phones on one server; typing is easy on the phone, hard on the glasses. The pairing that follows still runs on the phone, so a wrong claim only shows the glasses someone else's pairing prompt |
+| Capture with Shizuku (prototype, 2026-12-01) | When Shizuku runs on the phone and Glasscast is allowed in it, the session starts without the consent prompt: `ShellService` (run by Shizuku with shell rights, like scrcpy's server) mirrors the screen into the capturer's texture (`ShellScreenCapturer`, DisplayManager's hidden mirror; SurfaceControl before Android 14) and turns the **panel** off once the glasses connect (`requestDisplayPower` on Android 15+, `setDisplayPowerMode` before), back on when the session ends. The phone stays awake and unlocked (the keep-awake overlay holds), so the glasses keep seeing it. Shizuku gone mid-session ends it ("capture"). Without Shizuku: MediaProjection as below | The prompt every session and the screen lit throughout were the two complaints (user, 2026-12-01). Pressing the power button still sleeps and locks the phone: don't; the panel is already off. If the panel ever stays off, pressing power twice wakes it |
 | Capture | `MediaProjection`, **entire screen** (`createConfigForDefaultDisplay`), cropped to a region on the phone | Input mapping needs screen coordinates; single-app capture gives no window position |
 | Frame size | Crop to the region, scale so the long side is ≤ 600; the glasses letterbox | No padding on the phone; `cropAndScale` on the GPU texture is cheap |
 | Overview swipes | While the app overview is open (`picking`), the companion's swipes stop and hold still 150 ms before lifting (`settle`), so they carry no fling speed and the overview snaps one app on | Swipes that lifted while moving flung two apps on, whatever their length and speed (2026-09-30) |
@@ -282,9 +283,9 @@ with `t`, `session` (random, per session) and `kind`:
   `pacerMs` (average time a packet waited in the pacer), `qp`, `limit` (quality held back by:
   0 none, 1 cpu, 2 bandwidth, 3 other), `hugeFrames`, `keyframes`, `nacks`, `plis`, `resentKb`
   (totals), `lossPct`, `rttMs`, `width`/`height`.
-- `event`: `start` (`zeroPlayoutDelay`, screen size, `maxFps`, `startKbps`, `minKbps`), `negotiated` (`playoutDelayExt`,
+- `event`: `start` (`capture`: `shizuku` or `consent`, `zeroPlayoutDelay`, screen size, `maxFps`, `startKbps`, `minKbps`), `negotiated` (`playoutDelayExt`,
   `captureTimeExt`: whether the answer took those header extensions), `crop` (the followed
-  window's size: an app changed), `overview`, `scrollMoved` (a scroll swipe moved into the scrollable area), `animations` (`off`: whether they could be turned off), `input` (`kind` only: `tap`, `swipe`, `nav-back`,
+  window's size: an app changed), `overview`, `panel` (`on`, `ok`: the panel switched through Shizuku), `scrollMoved` (a scroll swipe moved into the scrollable area), `animations` (`off`: whether they could be turned off), `input` (`kind` only: `tap`, `swipe`, `nav-back`,
   `touch-down`, ... under `input`; never text or positions), `pause`, `resume`, `end` (`reason`).
 
 The glasses' status bar shows `video n ms` (capture → shown, the last second's average; `buf n
@@ -377,6 +378,7 @@ the log, as on the PC.
 | `android-companion/…/GlassesRelay.kt` | The phone's side of a relay: pairing prompt, proof, hands over the session key |
 | `android-companion/…/GlassesTrust.kt` | The crypto (same vector as `phoneTrust.test.ts`) |
 | `client-web/src/phoneStats.ts` | The glasses' per-second video figures (`stats`), the status bar's `video n ms` |
+| `android-companion/…/Shell.kt`, `ShellService.kt`, `ShellScreenCapturer.kt`, `IShellService.aidl` | Shizuku: finding it, the permission, the service with shell rights (mirror, panel), the capturer over it |
 | `android-companion/…/SenderStats.kt`, `StatsLog.kt` | The phone's figures from getStats; the stats log file |
 | `android-companion/` | The rest of the companion app (see its README) |
 

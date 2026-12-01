@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjection
+import android.os.IBinder
 import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
@@ -27,14 +28,24 @@ import org.webrtc.ScreenCapturerAndroid
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoCapturer
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import kotlin.math.abs
 
+/** How a session sees the screen. */
+sealed interface Capture {
+    /** Android's screen-capture consent (MediaProjection): a prompt every session. */
+    class Consent(val intent: Intent) : Capture
+
+    /** Through Shizuku ([Shell]): no prompt, and the panel goes off while the glasses watch. */
+    class Shell(val service: IShellService) : Capture
+}
+
 /**
- * One phone session: the screen (MediaProjection, whole display) as a WebRTC video track, and the
+ * One phone session: the screen (MediaProjection, or Shizuku's mirror: [Capture], whole display) as a WebRTC video track, and the
  * DataChannel "input" the glasses send taps, swipes, keys and text on. The phone offers; the PC
  * relays the offer, the answer and the ICE candidates (via [signal]) and nothing else. The offer
  * carries a MAC under [sessionKey] (agreed with the glasses in [GlassesRelay]) and the answer must
@@ -49,7 +60,7 @@ import kotlin.math.abs
  */
 class ScreenSession(
     private val context: Context,
-    consent: Intent,
+    capture: Capture,
     private val sessionKey: ByteArray,
     private val signal: (JSONObject) -> Unit,
     private val post: (() -> Unit) -> Unit,
@@ -150,7 +161,11 @@ class ScreenSession(
 
     private val egl = EglBase.create()
     private val factory: PeerConnectionFactory
-    private val capturer: ScreenCapturerAndroid
+    private val capturer: VideoCapturer
+    /** Shizuku's service when the capture goes through it: also switches the panel. */
+    private val shell = (capture as? Capture.Shell)?.service
+    /** Ends the session when Shizuku's process goes (Shizuku stopped, the phone's adb reset). */
+    private val shellDeath = IBinder.DeathRecipient { post { end("capture stopped") } }
     private val helper: SurfaceTextureHelper
     private val source: VideoSource
     private val track: VideoTrack
@@ -209,10 +224,15 @@ class ScreenSession(
         screenWidth = size.x
         screenHeight = size.y
 
-        capturer = ScreenCapturerAndroid(consent, object : MediaProjection.Callback() {
-            // The user tapped the status-bar chip's Stop, the phone locked, or another app took over.
-            override fun onStop() = post { end("capture stopped") }
-        })
+        capturer = when (capture) {
+            is Capture.Consent -> ScreenCapturerAndroid(capture.intent, object : MediaProjection.Callback() {
+                // The user tapped the status-bar chip's Stop, the phone locked, or another app took over.
+                override fun onStop() = post { end("capture stopped") }
+            })
+            is Capture.Shell -> ShellScreenCapturer(capture.service).also {
+                capture.service.asBinder().linkToDeath(shellDeath, 0)
+            }
+        }
         helper = SurfaceTextureHelper.create("screen", egl.eglBaseContext)
         source = factory.createVideoSource(true)
         source.setVideoProcessor(crop)
@@ -264,7 +284,7 @@ class ScreenSession(
         }, MediaConstraints())
         pc.setBitrate(MIN_BITRATE_BPS, START_BITRATE_BPS, null)
         stats.event(
-            "start", "zeroPlayoutDelay" to zeroPlayoutDelay, "screenWidth" to screenWidth, "screenHeight" to screenHeight,
+            "start", "capture" to (if (shell != null) "shizuku" else "consent"), "zeroPlayoutDelay" to zeroPlayoutDelay, "screenWidth" to screenWidth, "screenHeight" to screenHeight,
             "maxFps" to FPS, "startKbps" to START_BITRATE_BPS / 1000, "minKbps" to MIN_BITRATE_BPS / 1000,
         )
         watch()
@@ -310,8 +330,12 @@ class ScreenSession(
             // A finger still down (the glasses left mid-drag) comes up.
             input.releaseTouch()
         }
-        // The phone's own animation settings back (they were off while live).
+        // The phone's own animation settings back (they were off while live), and its panel on.
         Animations.restore(context)
+        shell?.let {
+            panel(it, on = true)
+            runCatching { it.asBinder().unlinkToDeath(shellDeath, 0) }
+        }
         runCatching { capturer.stopCapture() }
         runCatching { channel.close() }
         pc.dispose()
@@ -350,6 +374,13 @@ class ScreenSession(
             }
             logStats()
         }
+    }
+
+    /** The phone's panel off or on through Shizuku; the stats log says whether it worked. */
+    private fun panel(service: IShellService, on: Boolean) {
+        val error = runCatching { service.setPanel(on) }.getOrElse { it.javaClass.simpleName }
+        if (error != null) Log.w(TAG, "panel ${if (on) "on" else "off"}: $error")
+        stats.event("panel", "on" to on, "ok" to (error == null))
     }
 
     /** Ends a session whose glasses went quiet, or that never connected. */
@@ -765,6 +796,8 @@ class ScreenSession(
                     if (!closed) {
                         InputService.instance?.keepScreenOn(true)
                         stats.event("animations", "off" to Animations.off(context))
+                        // With Shizuku the panel goes off: the phone stays awake, the glasses see it.
+                        shell?.let { panel(it, on = false) }
                     }
                 }
                 PeerConnection.PeerConnectionState.FAILED -> post { end("connection failed") }

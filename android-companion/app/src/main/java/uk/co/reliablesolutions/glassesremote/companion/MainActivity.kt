@@ -43,6 +43,10 @@ import android.widget.TextView
  * one card per step. Colours come from the device theme (light or dark).
  */
 class MainActivity : Activity() {
+    private companion object {
+        const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+    }
+
     private lateinit var prefs: Prefs
     private lateinit var code: TextView
     private lateinit var server: EditText
@@ -209,6 +213,24 @@ class MainActivity : Activity() {
             margins(top = 16),
         )
 
+        // Shizuku (optional): no consent prompt, the panel off in sessions.
+        column.addView(
+            card(
+                title("No prompt, screen off (Shizuku)"),
+                body(
+                    "With Shizuku running, sessions start without the screen-sharing prompt and the phone's screen " +
+                        "goes dark while the glasses watch (the phone stays awake and unlocked; it comes back when the " +
+                        "session ends). Install Shizuku, start it (Wireless debugging, again after each restart), then allow Glasscast.",
+                ),
+                statusRow("shizuku", "Shizuku"),
+                buttonRow(
+                    tonalButton("Allow in Shizuku") { Shell.requestPermission() },
+                    tonalButton("Open Shizuku") { openShizuku() },
+                ),
+            ),
+            margins(top = 16),
+        )
+
         // Android 15+ draws apps edge to edge: keep the content clear of the status and navigation bars.
         val scroll = ScrollView(this).apply { addView(column) }
         scroll.setOnApplyWindowInsetsListener { view, insets ->
@@ -228,12 +250,21 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         CompanionService.watch(watcher)
+        Shell.watch(watcher)
         refresh()
     }
 
     override fun onPause() {
         CompanionService.unwatch(watcher)
+        Shell.unwatch(watcher)
         super.onPause()
+    }
+
+    /** Shizuku's own app, or its store page when it isn't installed. */
+    private fun openShizuku() {
+        val launch = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
+        val intent = launch ?: Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$SHIZUKU_PACKAGE"))
+        runCatching { startActivity(intent) }
     }
 
     override fun onDestroy() {
@@ -253,6 +284,7 @@ class MainActivity : Activity() {
         )
         val input = InputService.instance != null
         setStatus("input", if (input) "On" else "Off: turn it on below", if (input) good else bad)
+        setStatus("shizuku", Shell.status, if (Shell.service != null) good else if (Shell.running) warn else idle)
         val size = Point().also {
             @Suppress("DEPRECATION")
             getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).getRealSize(it)

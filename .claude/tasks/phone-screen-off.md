@@ -1,6 +1,6 @@
 # Task: the phone's screen off (or dark) during a phone session, without ending it
 
-Status: **idea, not started** (user, 2026-12-01: "make a note of it ... after the performance work").
+Status: **prototype built 2026-12-01** (branch `phone-video-latency`): Shizuku capture without the prompt and the panel off during sessions; see architecture/phone-mode.md, "Capture with Shizuku". Not yet tried on the S25.
 
 ## The problem
 
