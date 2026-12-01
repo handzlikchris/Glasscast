@@ -16,6 +16,11 @@ data class SwipeLine(val x1: Float, val y1: Float, val x2: Float, val y2: Float)
  * Only the inner scrolling areas count: an area that holds another taking a good part of it (a
  * screen-wide wrapper around the chat and the message box) is left out, or a swipe on the box
  * would count as "already on a scrollable area" and stay there (2026-12-01: no swipe was moved).
+ *
+ * And a text field inside an area cuts it: the field takes the drag (Claude's one scrollable area
+ * runs from under its header to the bottom of the screen, message box included, UI dump
+ * 2026-12-01). A field in the lower half ends the area at the field's top; one in the upper half
+ * (a search bar) starts it below the field.
  */
 object ScrollPlacement {
     /** Keeps a moved swipe this far (of the area's height) from the area's edges. */
@@ -27,10 +32,10 @@ object ScrollPlacement {
      * [scrollables]: the boxes of the app's scrollable areas that scroll up and down, on screen.
      * Sideways swipes and swipes with nothing to move to come back unchanged.
      */
-    fun place(swipe: SwipeLine, scrollables: List<Box>): SwipeLine {
+    fun place(swipe: SwipeLine, scrollables: List<Box>, fields: List<Box> = emptyList()): SwipeLine {
         val dy = swipe.y2 - swipe.y1
         if (abs(dy) <= abs(swipe.x2 - swipe.x1)) return swipe
-        val areas = inner(scrollables.filter { !it.flat })
+        val areas = inner(scrollables.filter { !it.flat }).map { cut(it, fields) }.filter { !it.flat }
         if (areas.any { it.contains(swipe.x1, swipe.y1) }) return swipe
         val inColumn = areas.filter { swipe.x1 >= it.left && swipe.x1 <= it.right }
         val area = (inColumn.ifEmpty { areas }).maxByOrNull { (it.right - it.left).toLong() * (it.bottom - it.top) } ?: return swipe
@@ -43,6 +48,18 @@ object ScrollPlacement {
         val half = length / 2 * (if (dy > 0) 1 else -1)
         val x = swipe.x1.coerceIn(area.left + 1f, area.right - 1f)
         return SwipeLine(x, centre - half, x, centre + half)
+    }
+
+    /** [area] less the text fields inside it (see the class comment). */
+    fun cut(area: Box, fields: List<Box>): Box {
+        var top = area.top
+        var bottom = area.bottom
+        val middle = (area.top + area.bottom) / 2
+        for (f in fields) {
+            if (f.flat || f.top < area.top || f.bottom > area.bottom || f.right <= area.left || f.left >= area.right) continue
+            if ((f.top + f.bottom) / 2 >= middle) bottom = minOf(bottom, f.top) else top = maxOf(top, f.bottom)
+        }
+        return Box(area.left, top, area.right, bottom)
     }
 
     /** The areas that don't wrap another big one (see [WRAPPER_SHARE]). */

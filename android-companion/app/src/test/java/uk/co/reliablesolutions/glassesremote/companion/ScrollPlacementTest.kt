@@ -61,6 +61,25 @@ class ScrollPlacementTest {
     }
 
     @Test
+    fun claudes_one_area_down_to_the_bottom_is_cut_at_its_message_box() {
+        // Claude's real tree (UI dump, 2026-12-01): one scrollable area from under the header to the
+        // bottom of the screen, the message box inside it.
+        val area = Box(0, 219, 1080, 1080)
+        val box = Box(58, 763, 1022, 859)
+        val placed = ScrollPlacement.place(SwipeLine(540f, 1026f, 540f, 743f), listOf(area), listOf(box))
+        assertEquals(true, placed.y1 <= 763f && placed.y2 >= 219f)
+        assertEquals(283f, placed.y1 - placed.y2, 0.5f)
+        // Started above the box, in the chat: left alone.
+        val inChat = SwipeLine(540f, 600f, 540f, 317f)
+        assertEquals(inChat, ScrollPlacement.place(inChat, listOf(area), listOf(box)))
+    }
+
+    @Test
+    fun a_search_field_at_the_top_starts_the_area_below_it() {
+        assertEquals(Box(0, 200, 1080, 1080), ScrollPlacement.cut(Box(0, 100, 1080, 1080), listOf(Box(20, 110, 1060, 200))))
+    }
+
+    @Test
     fun sideways_swipes_and_screens_with_nothing_scrollable_are_left_alone() {
         val sideways = SwipeLine(800f, 1000f, 200f, 1000f)
         assertEquals(sideways, ScrollPlacement.place(sideways, listOf(chat)))

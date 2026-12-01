@@ -459,12 +459,12 @@ class ScreenSession(
             // message box under a low cursor) moves into the scrollable area (ScrollPlacement).
             is InputCommand.Swipe -> if (input != null) {
                 val line = SwipeLine(screenX(command.x1), screenY(command.y1), screenX(command.x2), screenY(command.y2))
-                val areas = if (picking) emptyList() else verticalScrollables(input)
-                val placed = if (picking) line else ScrollPlacement.place(line, areas)
+                val (areas, fields) = if (picking) emptyList<Box>() to emptyList() else scrollLayout(input)
+                val placed = if (picking) line else ScrollPlacement.place(line, areas, fields)
                 if (placed != line) stats.event("scrollMoved")
                 // Boxes and points only (no labels): why a swipe was or wasn't moved.
                 Log.i(TAG, "swipe ${line.x1.toInt()},${line.y1.toInt()}->${line.x2.toInt()},${line.y2.toInt()} picking=$picking " +
-                    "app=${followPackage != null} areas=$areas inner=${ScrollPlacement.inner(areas)} moved=${placed != line}")
+                    "app=${followPackage != null} areas=$areas fields=$fields moved=${placed != line}")
                 input.swipe(placed.x1, placed.y1, placed.x2, placed.y2, command.ms, settle = picking)
             }
             is InputCommand.Nav -> {
@@ -547,19 +547,24 @@ class ScreenSession(
     }
 
     /**
-     * The followed app's areas that scroll up and down, on screen (for [ScrollPlacement]): visible
-     * scrollable nodes, less the ones that only scroll sideways (a row of cards).
+     * The followed app's areas that scroll up and down, on screen (visible scrollable nodes, less
+     * the ones that only scroll sideways, a row of cards), and its visible text fields, which take
+     * a drag themselves: for [ScrollPlacement].
      */
-    private fun verticalScrollables(input: InputService): List<Box> {
-        val root = followPackage?.let { input.appRoot(it) } ?: return emptyList()
-        val found = ArrayList<Box>()
+    private fun scrollLayout(input: InputService): Pair<List<Box>, List<Box>> {
+        val root = followPackage?.let { input.appRoot(it) } ?: return emptyList<Box>() to emptyList()
+        val areas = ArrayList<Box>()
+        val fields = ArrayList<Box>()
         fun walk(node: AccessibilityNodeInfo, depth: Int) {
             if (depth > 60) return
-            if (node.isScrollable && node.isVisibleToUser && !sidewaysOnly(node)) found += A11yNode(node).box
+            if (node.isVisibleToUser) {
+                if (node.isScrollable && !sidewaysOnly(node)) areas += A11yNode(node).box
+                if (node.isEditable) fields += A11yNode(node).box
+            }
             for (i in 0 until node.childCount) node.getChild(i)?.let { walk(it, depth + 1) }
         }
         walk(root, 0)
-        return found
+        return areas to fields
     }
 
     private fun sidewaysOnly(node: AccessibilityNodeInfo): Boolean {
