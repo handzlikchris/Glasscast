@@ -29,7 +29,9 @@ tests follow them.
    view or a highlight brings up the bar **with Apps focused**, so Back then a pinch opens the
    phone's app overview from anywhere. In the app overview Back leaves it, as today. Back on the
    bar returns to the view. No
-   app can take Back over, which is how you always get out of an app's profile.
+   app can take Back over, which is how you always get out of an app's profile. The one
+   exception (2026-12-01): an app with an **action grid** (below) gets its grid on Back instead
+   of the bar; up off the grid's top reaches the bar, so Apps is Back, up (×1-2), pinch there.
 2. **The bar, the Type panel and the app overview are the same in every app.** Once the bar is
    up, every gesture does what it does in any other app.
 3. **On the view, the app's gestures come first and the rest stay generic.** A profile lists the
@@ -52,6 +54,34 @@ tests follow them.
    turns the profile off for the app in front. With it off, the app gets the generic gestures.
    (User's request, 2026-10-05.) An app without a profile of its own can have **Walk** instead
    (below): off by default, ✦ turns it on for that app.
+
+## The action grid
+
+Gestures are hard to remember, so a profile can also list its actions in a **grid** (user's
+idea, 2026-12-01; `apps/grid.ts`). To try whether apps are easier to work this way; the
+gestures stay until the grid has proven itself.
+
+- **Back** from the view (or a highlight) opens it, in an app whose profile has one. It's
+  **always 3×3** (user's choice: one layout to learn), in the middle under the bar, over the
+  phone's video dimmed so the app's state still shows (bright-on-dark cells; an empty cell is
+  black, so it isn't there on the additive display).
+- **Focus starts in the centre.** Swipes move to the next action that way (empty cells are
+  skipped); **up with nothing above reaches the bar** (Apps focused), and down from a bar reached
+  that way comes back to the grid. Other swipes with nothing that way do nothing.
+- **A pinch presses** the focused cell: back to the view, and the action runs there as a profile
+  gesture's does (`ProfileAction`: press or highlight a named control, or walk).
+- **Back** in the grid returns to the view.
+- **Where actions go:** the main one in the centre (no swipe), the next four at the sides (one
+  swipe), the rest in the corners (two). A profile names each cell (`centre`, `up`, `right`,
+  `down`, `left`, `upLeft`, …), so a cell can sit where it means something (Claude's "to the end"
+  at the bottom).
+- **Each cell** is a short label, with an optional symbol over it. The glasses' font may lack
+  some symbols: check each on the device.
+- **App actions only.** The global ones (Apps, Back, Home, Notif, Type, ↕, ✦, Screen, ?, End)
+  stay on the bar.
+- An app switch (or ✦) while the grid is up: the new app's grid, from its centre, or the view if
+  it has none.
+- The ? panel lists the grid under the app's name: Back, then each cell from the centre out.
 
 ## Seeing and switching a profile: the status bar and ✦
 
@@ -489,6 +519,9 @@ accessibility focus within that app.
 - `apps/chrome.test.ts`: all four doubles walk, single up/down still scroll, the generic doubles
   it takes are gone from the ? panel.
 - Back can't be mapped: it isn't a swipe, so `AppProfile.gestures` has no key for it (rule 1).
+- `apps/grid.test.ts`: the start cell (centre, else the nearest action), moves, empty cells
+  skipped, up off the top to the bar, nothing that way otherwise.
+- `shortcuts.test.ts` also: an app's grid rows (Back first, then each cell from the centre out).
 - `swipes.test.ts`: the merged map and `waitFor` with and without a profile.
 - `shortcuts.test.ts`: the heading and the app's rows, with the overridden generic doubles left
   out.

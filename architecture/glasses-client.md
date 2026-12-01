@@ -121,6 +121,9 @@ up goes back to the cards), Back leaves it.
   down-swipes as left, and that stray left must not act.
 - A waiting swipe that lands after the swipes left the view (Back, a panel opened) is ignored.
 - Swipes on the controls, in Type and in Region (PC) don't go through this: they move focus.
+- A phone app's **action grid** ([app-profiles.md](app-profiles.md), "The action grid") doesn't
+  either: Back opens it (instead of the bar) in an app that has one, single swipes move at once,
+  up off its top reaches the bar.
 - **Phone app profiles** ([app-profiles.md](app-profiles.md)): the app in front may take some of
   these gestures (Chrome takes all four doubles, Claude down twice). `phoneSwipeAction` checks
   the profile first and leaves the rest as in this table; a profile's double makes that swipe
