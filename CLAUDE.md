@@ -535,6 +535,13 @@ or a commit message: the repo is going public. Tracked files use `glasses.exampl
 
 ## Status and next steps (as of 2026-09-25)
 
+- **Phone-mode latency, Shizuku (2026-12-01, on `main`):** the lag was the phone's pacer (libwebrtc's
+  estimate starting at 300 kbit/s, 1-2 s queues after each big change) and the glasses' jitter
+  buffer (~100 ms after the first big frame): fixed with a 2.5 Mbit/s start, a 30 fps cap and
+  playout delay 0, measured in the phone's new stats log (`architecture/phone-mode.md`,
+  "Measuring"). Animations off during sessions; scroll swipes moved off Claude's message box
+  (`ScrollPlacement`). With Shizuku: no consent prompt, the phone's panel dark, **Screen** on the
+  glasses' bar (prototype, works on the S25).
 - **Phone mode (2026-09-27, merged into `main` 2026-10-05):** used from the glasses at home
   (`live (local)`: the video comes through Meta's app on the phone). **Redesigned 2026-09-29:**
   pairing and proof on the phone (works on the device), the server only a relay for the first
