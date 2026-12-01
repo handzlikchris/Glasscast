@@ -177,6 +177,13 @@ class ScreenSession(
      * picking an app in the overview; when it leaves the screen, whatever is in front instead.
      */
     private var followPackage: String? = null
+    /**
+     * The app the glasses were last told about (`screen`'s pkg, which picks their profile). Not
+     * tied to the crop: with the phone's animations off an app picked in the overview opens at
+     * its full size at once, the crop doesn't change, and the glasses kept the previous app's
+     * profile (Claude's microphone hold became a plain long press, 2026-12-01).
+     */
+    private var sentPackage: String? = null
     private var refitPending = false
     /**
      * The app overview is open (left twice, or Apps on the bar): the whole screen shows, and the
@@ -613,7 +620,7 @@ class ScreenSession(
             val bottom = bounds.bottom.coerceIn(0, screenHeight).toDouble() / screenHeight
             Region(x, y, right - x, bottom - y)
         }
-        if (!same(region, crop.region)) setRegion(region) else if (renamed) sendScreen()
+        if (!same(region, crop.region)) setRegion(region) else if (followPackage != sentPackage) sendScreen()
     }
 
     private fun same(a: Region, b: Region): Boolean =
@@ -624,6 +631,7 @@ class ScreenSession(
     private fun screenY(y: Double): Float = ((crop.region.y + y * crop.region.height) * screenHeight).toFloat()
 
     private fun sendScreen() {
+        sentPackage = followPackage
         val r = crop.region
         send(
             JSONObject().put("type", "screen").put("width", screenWidth).put("height", screenHeight).put(
