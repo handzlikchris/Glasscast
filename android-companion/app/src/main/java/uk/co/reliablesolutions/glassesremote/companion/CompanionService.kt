@@ -46,6 +46,10 @@ class CompanionService : Service() {
         const val ACTION_STOP = "stop"
         const val ACTION_CONSENT = "consent"
         const val ACTION_END_SESSION = "endSession"
+        /** How a session ends when the connection was lost rather than ended (ScreenSession's reasons). */
+        private val LOST_REASONS = setOf("connection failed", "glasses left", "silent")
+        /** How long a dark phone waits for the glasses to reconnect: their own limit for a paused display. */
+        private const val STANDBY_MS = 10 * 60_000L
         const val ACTION_PAIR = "pair"
         const val ACTION_CLAIM = "claim"
         const val EXTRA_CODE = "code"
@@ -111,6 +115,8 @@ class CompanionService : Service() {
         }
     }
 
+    /** Lights the phone up again if the glasses don't come back (see startStandby). */
+    private var standbyEnd: Runnable? = null
     private lateinit var thread: HandlerThread
     private lateinit var handler: Handler
     private lateinit var prefs: Prefs
@@ -216,6 +222,10 @@ class CompanionService : Service() {
         handler.post {
             session?.close()
             session = null
+            if (standbyEnd != null) {
+                cancelStandby()
+                lightUp()
+            }
             link?.stop()
             link = null
         }
@@ -367,6 +377,8 @@ class CompanionService : Service() {
     }
 
     private fun startSession(sessionKey: ByteArray, capture: Capture) {
+        // A new session takes over a dark, waiting phone as it is.
+        cancelStandby()
         val projection = capture is Capture.Consent
         try {
             session = ScreenSession(
@@ -384,6 +396,8 @@ class CompanionService : Service() {
                             "silent" -> "silent"
                             else -> null
                         },
+                        // Lost, not ended: the glasses reconnect by themselves when their display is back.
+                        standby = reason in LOST_REASONS,
                     )
                 },
             )
@@ -403,7 +417,11 @@ class CompanionService : Service() {
      * open): stopped, capture, replaced or silent; null when they know already. A relay still open
      * hears "ended", so glasses waiting for the video stop waiting.
      */
-    private fun endSession(bye: String?) {
+    /**
+     * [standby]: the connection was lost (not ended): a phone made dark through Shizuku stays dark
+     * and awake for the glasses to come back ([startStandby]), instead of lighting up in between.
+     */
+    private fun endSession(bye: String?, standby: Boolean = false) {
         if (asking) {
             asking = false
             getSystemService(NotificationManager::class.java).cancel(ASK_ID)
@@ -411,10 +429,39 @@ class CompanionService : Service() {
         val running = session ?: return
         session = null
         val connected = running.connected
-        running.close(bye)
+        val keepDark = standby && running.dark
+        running.close(bye, keepDark)
+        if (keepDark) startStandby()
         if (!connected && relay.isOpen) sendState("ended")
         setStatus(if (link != null) "Ready: the glasses can start a phone session" else "Stopped")
         foreground(projection = false, status)
+    }
+
+    /**
+     * The glasses lost the connection (their display off, mostly) and will reconnect by themselves
+     * (App.tsx): the phone stays dark and awake for them for [STANDBY_MS], the glasses' own limit
+     * for a paused display. Then its screen comes back on and it may sleep as usual.
+     */
+    private fun startStandby() {
+        cancelStandby()
+        val wake = Runnable {
+            standbyEnd = null
+            Log.i(TAG, "standby over: the screen back on")
+            lightUp()
+        }
+        standbyEnd = wake
+        handler.postDelayed(wake, STANDBY_MS)
+    }
+
+    private fun cancelStandby() {
+        standbyEnd?.let(handler::removeCallbacks)
+        standbyEnd = null
+    }
+
+    /** The phone's screen on (through Shizuku) and free to sleep again. */
+    private fun lightUp() {
+        Shell.service?.let { runCatching { it.setPanel(true) } }
+        InputService.instance?.keepScreenOn(false)
     }
 
     private fun sendState(state: String) {

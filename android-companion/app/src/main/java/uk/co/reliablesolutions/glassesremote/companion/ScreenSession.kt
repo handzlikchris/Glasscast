@@ -166,6 +166,9 @@ class ScreenSession(
     private val shell = (capture as? Capture.Shell)?.service
     /** The phone's panel as last switched through Shizuku (it goes dark once the glasses connect). */
     private var panelOn = true
+
+    /** The phone's screen is dark through Shizuku right now. */
+    val dark: Boolean get() = shell != null && !panelOn
     /** Ends the session when Shizuku's process goes (Shizuku stopped, the phone's adb reset). */
     private val shellDeath = IBinder.DeathRecipient { post { end("capture stopped") } }
     private val helper: SurfaceTextureHelper
@@ -325,15 +328,17 @@ class ScreenSession(
     }
 
     /**
-     * Ends the session here. [bye] tells the glasses why first (stopped, capture, replaced, silent),
-     * when the channel is still open.
+     * Ends the session here. [bye] is why, for the glasses (on the channel, when it's open):
+     * stopped, capture, replaced or silent; null when they know already. [keepDark]: the
+     * connection was lost and the glasses will be back (CompanionService's standby), so the
+     * phone's screen stays dark and the phone awake.
      */
-    fun close(bye: String? = null) {
+    fun close(bye: String? = null, keepDark: Boolean = false) {
         if (closed) return
         if (bye != null) send(JSONObject().put("type", "bye").put("reason", bye))
         closed = true
         InputService.instance?.let { input ->
-            input.keepScreenOn(false)
+            if (!keepDark) input.keepScreenOn(false)
             input.onWindowsChanged = null
             input.onAppFront = null
             // A finger still down (the glasses left mid-drag) comes up.
@@ -342,7 +347,7 @@ class ScreenSession(
         // The phone's own animation settings back (they were off while live), and its panel on.
         Animations.restore(context)
         shell?.let {
-            panel(it, on = true)
+            if (!keepDark) panel(it, on = true) else stats.event("standby")
             runCatching { it.asBinder().unlinkToDeath(shellDeath, 0) }
         }
         runCatching { capturer.stopCapture() }
