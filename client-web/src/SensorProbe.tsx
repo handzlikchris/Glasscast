@@ -1,27 +1,24 @@
-// A diagnostic screen: what the glasses' page receives from its sensors and from a pinch-drag, to
-// find out whether the Neural Band's wrist rotation reaches web apps and through what. Meta's
-// docs (2026-11-12) mention "wrist motion from Meta Neural Band" for web apps but document only
-// DeviceMotionEvent / DeviceOrientationEvent, without saying whether they're the head or the wrist.
+// A diagnostic screen: what the glasses' page receives from its sensors and from a pinch-drag.
+//
+// WRIST is the Neural Band itself (wristSensor.ts): how far the forearm turned since the last pinch,
+// with two dots moved by it, A as Aim and T as Twist would move the cursor. orient and motion are
+// the glasses, so the head (Meta's docs, develop/webapps/build/wrist).
 //
 // It shows the live values, and after each pinch how far each one moved during it (the numbers
 // to read out). Swipe left leaves. Nothing is sent anywhere.
 import { useEffect, useRef, useState } from 'react';
+import { AIM_PX_PER_DEG, TWIST_PX_PER_DEG, wristTurn, type Quat } from './wrist';
+import { WRIST_STATE_SAYS, WristSensor, type WristState } from './wristSensor';
 
 type Values = Record<string, number | string | boolean | null>;
 
 const round = (v: unknown): number | string | boolean | null =>
   typeof v === 'number' ? Math.round(v * 10) / 10 : typeof v === 'string' || typeof v === 'boolean' ? v : v == null ? null : String(v);
 
-/** Window and navigator names that might be a wrist or band API. */
-function candidates(): string[] {
-  const names = new Set<string>();
-  const look = /wrist|neural|band|emg|gesture|xr|hand|imu|sensor|gyro|orient|motion/i;
-  for (const o of [window, navigator] as object[]) {
-    for (let p: object | null = o; p; p = Object.getPrototypeOf(p)) {
-      for (const k of Object.getOwnPropertyNames(p)) if (look.test(k)) names.add(`${o === window ? 'window' : 'navigator'}.${k}`);
-    }
-  }
-  return [...names].sort();
+/** A dot this far from the middle of the view, kept on it. */
+function place(dot: HTMLDivElement | null, x: number, y: number) {
+  const at = (v: number) => Math.round(Math.min(285, Math.max(-285, v)));
+  if (dot) dot.style.transform = `translate(${at(x)}px, ${at(y)}px)`;
 }
 
 export function SensorProbe({ onLeave }: { onLeave(): void }) {
@@ -32,7 +29,9 @@ export function SensorProbe({ onLeave }: { onLeave(): void }) {
   const [, redraw] = useState(0);
   const [lastPinch, setLastPinch] = useState<[string, number][]>([]);
   const [started, setStarted] = useState(false);
-  const found = useRef(candidates());
+  const [wrist, setWrist] = useState<WristState | null>(null);
+  const aimDot = useRef<HTMLDivElement>(null);
+  const twistDot = useRef<HTMLDivElement>(null);
 
   const put = (prefix: string, values: Values) => {
     counts.current[prefix] = (counts.current[prefix] ?? 0) + 1;
@@ -58,7 +57,22 @@ export function SensorProbe({ onLeave }: { onLeave(): void }) {
         gx: round(e.accelerationIncludingGravity?.x), gy: round(e.accelerationIncludingGravity?.y), gz: round(e.accelerationIncludingGravity?.z),
         interval: round(e.interval),
       });
+    // Degrees since the last pinch began (or the first reading).
+    let reference: Quat | null = null;
+    const band = new WristSensor((q) => {
+      reference ??= q;
+      const turn = wristTurn(reference, q);
+      put('wrist', { right: round(turn.right), down: round(turn.down), twist: round(turn.twist) });
+      const y = turn.down * AIM_PX_PER_DEG;
+      place(aimDot.current, turn.right * AIM_PX_PER_DEG, y);
+      place(twistDot.current, turn.twist * TWIST_PX_PER_DEG, y);
+    }, setWrist);
+    band.start();
     const pointer = (e: PointerEvent) => {
+      if (e.type === 'pointerdown') {
+        reference = null;
+        for (const k of ['right', 'down', 'twist']) if (`wrist.${k}` in live.current) live.current[`wrist.${k}`] = 0;
+      }
       put('pointer', {
         type: e.type, pointerType: e.pointerType, id: e.pointerId, x: round(e.clientX), y: round(e.clientY),
         mx: round(e.movementX), my: round(e.movementY), pressure: round(e.pressure), tiltX: round(e.tiltX), tiltY: round(e.tiltY),
@@ -98,6 +112,7 @@ export function SensorProbe({ onLeave }: { onLeave(): void }) {
     window.addEventListener('keydown', key);
     return () => {
       clearInterval(pads);
+      band.stop();
       window.removeEventListener('deviceorientation', orient);
       window.removeEventListener('deviceorientationabsolute', orient as EventListener);
       window.removeEventListener('devicemotion', motion);
@@ -124,12 +139,17 @@ export function SensorProbe({ onLeave }: { onLeave(): void }) {
   return (
     <main className="probe" onPointerDown={() => !started && start()} style={{ touchAction: 'none' }}>
       <h2>Sensors · swipe left to leave</h2>
-      <p className="probe-hint">Pinch and move, then rotate your wrist while pinching, then turn your head. After each pinch: what moved most.</p>
+      <p className="probe-hint">A pinch centres the dots. Then point your forearm around (A), or turn it like a key (T).</p>
       <div className="probe-last">
         <b>Last pinch moved:</b>{' '}
         {lastPinch.length === 0 ? '(pinch once)' : lastPinch.slice(0, 10).map(([k, d]) => `${k} ${d}`).join(' · ')}
       </div>
-      {[...groups].map(([g, rows]) => (
+      <div className="probe-row probe-wrist">
+        <b>WRIST ({counts.current.wrist ?? 0})</b> {wrist ? WRIST_STATE_SAYS[wrist] : ''} {(groups.get('wrist') ?? []).join(' · ')}
+      </div>
+      <div ref={aimDot} className="probe-dot">A</div>
+      <div ref={twistDot} className="probe-dot twist">T</div>
+      {[...groups].filter(([g]) => g !== 'wrist').map(([g, rows]) => (
         <div key={g} className="probe-row">
           <b>
             {g} ({counts.current[g] ?? 0})
@@ -137,9 +157,6 @@ export function SensorProbe({ onLeave }: { onLeave(): void }) {
           {rows.join(' · ')}
         </div>
       ))}
-      <div className="probe-row">
-        <b>APIs</b> {found.current.join(' · ') || 'none matching'}
-      </div>
     </main>
   );
 }
