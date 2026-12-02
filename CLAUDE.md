@@ -214,9 +214,10 @@ in `client-web/src/shortcuts.ts` (tested in `shortcuts.test.ts`). **Phone app pr
 app in front may have its own gestures (Chrome: up/down twice hop by link or button, right/left
 twice by heading; Claude: down twice → the message box, then swipes step along its row; a pinch
 held still 1 s → the microphone, again while listening → Send dictation; swipe left in an artifact → Close); Back is
-never a profile's and brings the phone bar with **Apps** focused, except in an app with an
-**action grid** (2026-12-01, Claude first; `apps/grid.ts`): there Back opens a 3×3 grid of the
-app's actions, focus in the centre, up off its top reaches the bar; **✦** on that bar turns the
+never a profile's and opens the **action grid** (`apps/grid.ts`; every app since 2026-12-02): 3×3,
+focus in the centre (the app's main action, **Apps** in an app without any), the phone's **Back**,
+or **Hide keyboard** while its keyboard is up, always in the bottom left, up off its top reaches the
+bar (**Apps** focused); **✦** on that bar turns the
 app's profile off (or Walk on, for any app), remembered per app. Model in
 `focusnav.ts`; the app is either on the **view** (swipes act on the desktop) or on the
 **controls** (swipes move focus, a pinch presses the focused control).

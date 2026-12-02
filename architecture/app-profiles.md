@@ -29,9 +29,10 @@ tests follow them.
    view or a highlight brings up the bar **with Apps focused**, so Back then a pinch opens the
    phone's app overview from anywhere. In the app overview Back leaves it, as today. Back on the
    bar returns to the view. No
-   app can take Back over, which is how you always get out of an app's profile. The one
-   exception (2026-12-01): an app with an **action grid** (below) gets its grid on Back instead
-   of the bar; up off the grid's top reaches the bar, so Apps is Back, up (×1-2), pinch there.
+   app can take Back over, which is how you always get out of an app's profile. Since
+   2026-12-02 Back opens the **action grid** (below) in every app; up off its top reaches the bar.
+   An app without actions of its own has Apps in the grid's centre, so Back then a pinch is still the
+   app overview there. Until the phone is connected, Back brings up the bar.
 2. **The bar, the Type panel and the app overview are the same in every app.** Once the bar is
    up, every gesture does what it does in any other app.
 3. **On the view, the app's gestures come first and the rest stay generic.** A profile lists the
@@ -61,7 +62,8 @@ Gestures are hard to remember, so a profile can also list its actions in a **gri
 idea, 2026-12-01; `apps/grid.ts`). To try whether apps are easier to work this way; the
 gestures stay until the grid has proven itself.
 
-- **Back** from the view (or a highlight) opens it, in an app whose profile has one. It's
+- **Back** from the view (or a highlight) opens it, in every app (since 2026-12-02; first only where
+  a profile had one). Without a profile's actions the centre is **Apps**. It's
   **always 3×3** (user's choice: one layout to learn), in the middle under the bar, over the
   phone's video dimmed so the app's state still shows (bright-on-dark cells; an empty cell is
   black, so it isn't there on the additive display).
@@ -80,10 +82,14 @@ gestures stay until the grid has proven itself.
   at the bottom).
 - **Each cell** is a short label, with an optional symbol over it. The glasses' font may lack
   some symbols: check each on the device.
-- **App actions only.** The global ones (Apps, Back, Home, Notif, Type, ↕, ✦, Screen, ?, End)
-  stay on the bar.
-- An app switch (or ✦) while the grid is up: the new app's grid, from its centre, or the view if
-  it has none.
+- **The bottom left is the same in every app** (user's request, 2026-12-02): the phone's **Back**
+  (`←`), or **Hide keyboard** (`↓`) while the phone's keyboard is up, as on Android's own navigation
+  bar. The companion says which in `screen`'s `keyboard`, and presses Back for `hideKeyboard` only if
+  the keyboard is still there. No profile may use that cell (tested). The other global ones (Home,
+  Notif, Type, ↕, ✦, Screen, ?, End) stay on the bar.
+- **A swipe with nothing straight that way** goes to the nearest cell that way in another row or
+  column, so a lone corner is one swipe from the centre (down or left for the bottom left).
+- An app switch (or ✦) while the grid is up: the new app's grid, from its centre.
 - The ? panel lists the grid under the app's name: Back, then each cell from the centre out.
 
 ## Seeing and switching a profile: the status bar and ✦
