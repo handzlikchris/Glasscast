@@ -10,7 +10,7 @@ pointer drags (pinch-drag) and `history.back()` (middle-finger pinch).
 | File | Role |
 | --- | --- |
 | `src/main.tsx` | Mounts `<App/>` without `<StrictMode>` (double effects would open two sessions). |
-| `src/App.tsx` | Phases: `choose` (PC or Phone, last choice focused; Phone only when the server's `/features` says it has no PC, as a hosted relay does: `features.ts`) → `pairing` (PC only; skipped with a stored device token) → `session` → `ended` (Reconnect / Pair again / PC or phone). Phone goes straight to its session, which pairs with the phone itself when needed; its Pair again forgets that pairing. End on a bar goes straight back to `choose`. |
+| `src/App.tsx` | A server without a PC (`/features`, as a hosted relay says: `features.ts`) goes straight to the phone session on page load; `choose` is then only where End leads. Phases: `choose` (PC or Phone, last choice focused) → `pairing` (PC only; skipped with a stored device token) → `session` → `ended` (Reconnect / Pair again / PC or phone). Phone goes straight to its session, which pairs with the phone itself when needed; its Pair again forgets that pairing. End on a bar goes straight back to `choose`. |
 | `src/PairingScreen.tsx` | Shows the pairing code and countdown; Try again. |
 | `src/pinchPress.ts` | Outside a session and on a phone session's bar and Type panel, a pinch anywhere presses the focused button, or focuses and clicks the focused text box (which opens the composer). |
 | `src/connection.ts` | Pair and session sockets; the only place tokens live (see [pairing-and-auth.md](pairing-and-auth.md)). |
@@ -25,7 +25,6 @@ pointer drags (pinch-drag) and `history.back()` (middle-finger pinch).
 | `src/PhoneScreen.tsx` | A phone session (see [phone-mode.md](phone-mode.md)): `phoneConnect.ts` (relay, connect code, pairing, handshake), `phoneRoute.ts` (the phone's id on this server), `phoneTrust.ts` (the crypto), `phoneSignal.ts` (relay socket), `phoneRtc.ts`, `phoneProtocol.ts`. |
 | `src/gestures.ts` | `GestureTracker` (tap vs drag, 10 px / 500 ms; an *armed* press, the second of a pair, drags with the button held, and `hold()` after `HOLD_DRAG_MS` 400 holds it still), `TapThenHold` (spots that second press), `DOUBLE_TAP_MS` 350. See "Pinches" below. |
 | `src/wrist.ts`, `src/wristSensor.ts`, `src/useWristPointer.ts` | The cursor from the wristband (Aim): the maths, the sensor, the hook both screens use. See "Moving the cursor with the wristband" below. |
-| `src/SensorProbe.tsx` | **Sensors** on the first screen: the wristband, the head and a pinch, live. |
 | `src/focusHold.ts` | Phone screen: moves focus and holds it for 0.9 s against the glasses' resets, putting it back before anything is painted. |
 | `src/controls.ts`, `src/geometry.ts` | Cursor/pan/scroll maths and letterbox geometry (see [input-and-desktop.md](input-and-desktop.md)). |
 | `src/overlay.ts` | Canvas: cursor (white or high-contrast yellow), region box, pan-edge glow. |
@@ -101,9 +100,8 @@ user tried it against the glasses' own pinch-drag (moving the whole arm) and kep
 that drag still moves the cursor in a pinch the band says nothing in (not worn, no permission, a
 laptop). Turning the forearm like a key for left/right was tried too and dropped: it moves nothing.
 
-**Aim1 to Aim4** on both bars (localStorage `glasses.aimLevel`, default 1): how far the cursor goes,
-`AIM_PX_PER_DEG` 20 / 25 / 31 / 39 view pixels per degree, so 15 / 12 / 10 / 8 degrees from the middle
-to an edge. It began at 16, which was too much movement; four levels so the user can pick one.
+`AIM_PX_PER_DEG` is 25: 12 degrees from the middle of the view to an edge (it began at 16, too much
+movement; the user picked 25 from four levels tried on the device).
 
 - **The sensor:** the Neural Band is a `RelativeOrientationSensor` with `sensorId: 'emg-wrist'`
   ([Meta's page](https://wearables.developer.meta.com/docs/develop/webapps/build/wrist/)).
@@ -117,7 +115,8 @@ to an edge. It began at 16, which was too much movement; four levels so the user
   nothing.
 - **Every pinch takes its own reference** (the heading drifts), so any starting pose works and
   turning back brings the cursor back. `wrist.ts`: `wristTurn` (degrees right, down, twist since
-  the reference), `WristDrag` (one pinch: nothing in the 0.2 s grace, a 1° dead zone;
+  the reference), `WristDrag` (one pinch: nothing in the 0.2 s grace, a 1.2° dead zone,
+  then counted from the first pixel (`GestureTracker.move`'s `meant`: waiting for its 14 px threshold too made the cursor start with a jump);
   a jump over 45° between readings is the band's frame settling, not you).
 - **Lag** (user, 2026-12-02: it felt behind). The cursor is drawn on the glasses, no round trip; the
   lag was the first smoothing filter (60-130 ms in a simulation) plus the band's radio. Now the
@@ -127,13 +126,16 @@ to an edge. It began at 16, which was too much movement; four levels so the user
   10-40 ms. A longer lead overshoots when a quick move stops. After a pinch over 0.5 s the readout says
   `aim: n readings/s`, the figure to tune this by. A finger held on the phone (tap-and-a-half) still
   trails: what it drags is the phone's video.
+- **Jitter** (user, 2026-12-02: small movements shook). A hand at rest trembles at about 9 Hz, 0.1° or
+  so: several pixels, and the prediction amplified it. How quick a movement is, which loosens the
+  smoothing and brings in the prediction, is now judged over a whole tremble (`TREMOR_MS` 110), where it
+  cancels out, and on each axis alone. Simulated: 4-10 px of shake down to about 1, quick moves as before,
+  movements of a degree or so 20-90 ms later.
 - `useWristPointer.ts` feeds those positions to the same `GestureTracker` instead of the pointer
   events', so taps, holds and tap-and-a-half are unchanged. A pinch without a reading from the band
   is moved by the glasses' own drag, and the readout says so.
 - `wristSensor.ts` holds one sensor during a session while the page shows: the band streams
   outside pinches only then, at a cost to its battery. Ending the session or a hidden page stops it.
-- **Sensors** on the first screen shows the band's degrees live, with a dot moved as the
-  cursor would be; a pinch centres it.
 
 ## Swipes (interface decision, 2026-09-27)
 

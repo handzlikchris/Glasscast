@@ -15,7 +15,7 @@ voice/handwriting composer. Every session needs a **single-use pairing approved 
 or (for 24 h after such an approval) the **device token** of the glasses that were approved.
 
 **Phone mode (2026-09-27; redesigned 2026-09-29; on `main` since 2026-10-05):** the first screen
-asks **PC or Phone**. Phone controls the user's Android phone (Samsung S25) through a companion app
+asks **PC or Phone** (a hosted relay's page goes straight to the phone). Phone controls the user's Android phone (Samsung S25) through a companion app
 in `android-companion/` (MediaProjection + AccessibilityService). The server (this PC) is only the
 meeting point for the **first connection**: the glasses pair with the **phone** (code on both,
 Approve on the phone) and prove themselves to it each session; once the WebRTC DataChannel is open
@@ -86,8 +86,8 @@ client-web/             glasses client (600×600)
   src/rtc.ts            receive-only RTCPeerConnection (video + audio elements) + stats
   src/audio.ts          ♪ setting (localStorage), stereo=1 answer fix-up, V/A bandwidth label
   src/audioOutput.ts    plays the PC's sound through Web Audio (a muted <audio> keeps it flowing)
-  src/App.tsx           first screen (PC or Phone; last choice in target.ts; only Phone when the
-                        server's /features says so, features.ts), pairing, sessions, ended
+  src/App.tsx           first screen (PC or Phone; last choice in target.ts; straight to the phone when
+                        the server's /features says it has no PC, features.ts), pairing, sessions, ended
   src/SessionScreen.tsx modes, gestures, focus handling, Back/history, overlay, edge panning
   src/PhoneScreen.tsx   phone session: phone's frame, local cursor, taps/swipes/nav/text over the
                         DataChannel (phoneRtc.ts, phoneProtocol.ts); phoneConnect.ts (relay, pairing,
@@ -107,7 +107,7 @@ client-web/             glasses client (600×600)
 tests/                  xUnit: unit + WebSocket integration (TestServerHost) + real H.264 encoder
 android-companion/      phone companion app (Kotlin, no AndroidX, libwebrtc + OkHttp); see its README
 tools/e2e-harness/      DEV-ONLY host (auto-approves pairing, records input and app switches) +
-                        browser/drive.mjs (headless Chrome, 51 checks)
+                        browser/drive.mjs (headless Chrome, 52 checks)
 deploy/                 Caddyfile, firewall.ps1; Caddyfile.relay + relay/ (start scripts, systemd unit)
 scripts/run.ps1         builds client if needed, runs server (-Dev, -Lan)
 scripts/publish-relay.ps1  publishes the relay server with the page (self-contained)
@@ -203,7 +203,7 @@ glasses/phone ──HTTPS+WSS──► router :443 ──► Caddy :8443 ──�
 
 ## Glasses controls (as tuned on the device)
 
-The mode bar: **Region · Pointer · Type · 1 · 2 … · Pan · Aimn · ↕n · ☀n · ♪ · Look · Stats · ? · End** (one
+The mode bar: **Region · Pointer · Type · 1 · 2 … · Pan · ↕n · ☀n · ♪ · Look · Stats · ? · End** (one
 row; with two app buttons it has a little room to spare, and the e2e drive checks it fits). **End**
 goes back to the PC/Phone first screen (so does End in a phone session), never the ended screen.
 **?** (on the phone's bar too) shows the session's gestures and shortcuts under the bar; a second
@@ -241,7 +241,7 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   pinch-then-hold → controls gesture and a short-lived "hold still, then move" drag are gone.)
 - **Pinch and point** (2026-12-02): in a pinch the cursor goes where the forearm points, from the
   Neural Band's own sensor (`emg-wrist`), counted from where it was when the pinch began. The glasses'
-  own pinch-drag moves it only when the band is silent. **Aim1-Aim4** on both bars: how far it goes
+  own pinch-drag moves it only when the band is silent. 12° from the middle to an edge
   (`architecture/glasses-client.md`, "Moving the cursor with the wristband").
 - **Pointer mode (default).** Pinch-drag moves the cursor; pinch clicks (waits 350 ms for a second
   pinch → double-click). Swipes: **up/down scroll** 3 notches (default), the doubles above
@@ -366,12 +366,13 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   session on the PC (tray or Ctrl+Alt+Shift+X) does **not** (user's choice, 2026-09-27): the
   glasses' Reconnect resumes without a new approval. Still one session at a time: a resume only takes over a session of the **same**
   device (closed as `replaced`), never anyone else's, and never while a pairing is pending.
-- The client stores only the brightness level, scroll strengths per app name (PC and phone apart), the phone app profiles switched from their default with ✦ (`glasses.appProfiles`, by package), the ♪ setting, the aim sensitivity (`glasses.aimLevel`), the last target (PC/Phone), the device token (`connection.ts`), the phone pairing `{id, key}` (`phoneTrust.ts`) and the phone's id on the server (`phoneRoute.ts`, not a secret) (localStorage;
+- The client stores only the brightness level, scroll strengths per app name (PC and phone apart), the phone app profiles switched from their default with ✦ (`glasses.appProfiles`, by package), the ♪ setting, the last target (PC/Phone), the device token (`connection.ts`), the phone pairing `{id, key}` (`phoneTrust.ts`) and the phone's id on the server (`phoneRoute.ts`, not a secret) (localStorage;
   never in React state, URLs or logs). Reconnecting is a user choice (Reconnect button), except a
   phone session that had connected and lost its connection (the glasses' display off, mostly):
   it reconnects by itself once the page is visible again, at most 3 times in a row (user,
   2026-12-01; never after End, Stop on the phone, other glasses or the capture stopping). After a
-  page (re)load one pinch on the first screen (last target focused) resumes.
+  page (re)load, a hosted relay's page goes straight to the phone (user, 2026-12-02); the PC's own
+  server asks, and one pinch on the first screen (last target focused) resumes.
 - Exact Origin allowlist on both sockets; `AllowedHosts`; `Web:AllowSameOrigin` is forced off
   outside Development.
 - Strict protocol: unknown types/properties rejected, sizes capped (16 KB msg, 500 chars text),
