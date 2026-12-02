@@ -3,8 +3,8 @@ package uk.co.reliablesolutions.glassesremote.companion
 import org.json.JSONException
 import org.json.JSONObject
 
-/** Global actions the glasses may ask for (AccessibilityService.performGlobalAction). */
-enum class NavAction { BACK, HOME, RECENTS, NOTIFICATIONS }
+/** Global actions the glasses may ask for (AccessibilityService.performGlobalAction); HIDE_KEYBOARD is Back, only while the keyboard is up. */
+enum class NavAction { BACK, HOME, RECENTS, NOTIFICATIONS, HIDE_KEYBOARD }
 
 /** SEND: press the app's own send button (a chat's arrow), else its editor action, else Enter. */
 enum class KeyName { ENTER, BACKSPACE, SEND }
@@ -70,6 +70,7 @@ object InputProtocol {
         "home" to NavAction.HOME,
         "recents" to NavAction.RECENTS,
         "notifications" to NavAction.NOTIFICATIONS,
+        "hideKeyboard" to NavAction.HIDE_KEYBOARD,
     )
     private val KEYS = mapOf("Enter" to KeyName.ENTER, "Backspace" to KeyName.BACKSPACE, "Send" to KeyName.SEND)
     private val PHASES = mapOf("down" to TouchPhase.DOWN, "move" to TouchPhase.MOVE, "up" to TouchPhase.UP)

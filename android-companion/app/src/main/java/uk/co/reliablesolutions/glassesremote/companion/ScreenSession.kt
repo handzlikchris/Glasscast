@@ -187,6 +187,8 @@ class ScreenSession(
      * profile (Claude's microphone hold became a plain long press, 2026-12-01).
      */
     private var sentPackage: String? = null
+    /** The phone's keyboard is up, as the glasses were last told (their grid's Back or Hide keyboard). */
+    private var sentKeyboard = false
     private var refitPending = false
     /**
      * The app overview is open (left twice, or Apps on the bar): the whole screen shows, and the
@@ -625,7 +627,7 @@ class ScreenSession(
             val bottom = bounds.bottom.coerceIn(0, screenHeight).toDouble() / screenHeight
             Region(x, y, right - x, bottom - y)
         }
-        if (!same(region, crop.region)) setRegion(region) else if (followPackage != sentPackage) sendScreen()
+        if (!same(region, crop.region)) setRegion(region) else if (followPackage != sentPackage || input.keyboardShown() != sentKeyboard) sendScreen()
     }
 
     private fun same(a: Region, b: Region): Boolean =
@@ -637,12 +639,13 @@ class ScreenSession(
 
     private fun sendScreen() {
         sentPackage = followPackage
+        sentKeyboard = InputService.instance?.keyboardShown() ?: false
         val r = crop.region
         send(
             JSONObject().put("type", "screen").put("width", screenWidth).put("height", screenHeight).put(
                 "region",
                 JSONObject().put("x", r.x).put("y", r.y).put("width", r.width).put("height", r.height),
-            ).apply {
+            ).put("keyboard", sentKeyboard).apply {
                 val pkg = followPackage
                 if (pkg != null) {
                     InputService.instance?.appLabel(pkg)?.let { put("app", it.take(24)) }
