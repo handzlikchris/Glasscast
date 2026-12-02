@@ -106,7 +106,7 @@ export function shortcutRows(target: 'pc' | 'phone', app: PhoneApp = { profile: 
     { gesture: 'pinch', action: click },
     { gesture: 'two quick pinches', action: `double ${click}` },
     { gesture: 'pinch, hold 0.2 s, move', action: 'move the cursor' },
-    { gesture: 'Arm / Aim / Twist on the bar', action: 'what moves it: your hand · where the forearm points · turning the forearm' },
+    { gesture: 'Arm / Aim on the bar', action: 'what moves it: your hand · where your forearm points' },
     { gesture: 'pinch, then pinch and move', action: target === 'pc' ? 'drag (button held)' : 'drag (finger held)' },
     { gesture: 'Back (middle pinch)', action: target === 'pc' ? 'the bar · from the bar: Pointer' : 'the bar (Apps first) · again: the view' },
     ...(target === 'phone'

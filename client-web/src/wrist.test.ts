@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   AIM_PX_PER_DEG,
-  TWIST_PX_PER_DEG,
   WristDrag,
   multiply,
   nextPointStyle,
@@ -86,49 +85,47 @@ describe('WristDrag', () => {
     for (let i = 0; i < 60; i++) drag.reading(pose(deg), (t += 16));
     return drag.offset;
   };
-  const started = (style: 'aim' | 'twist') => {
-    const drag = new WristDrag(style, 0, 200);
+  const started = () => {
+    const drag = new WristDrag(0, 200);
     drag.reading(LEVEL, 10);
     return drag;
   };
 
-  it('aim: moves by the angle turned since the pinch, less the dead zone', () => {
-    const { x, y } = play(started('aim'), right, 10);
+  it('moves by the angle turned since the pinch, less the dead zone', () => {
+    const { x, y } = play(started(), right, 10);
     expect(x).toBeGreaterThan(8 * AIM_PX_PER_DEG);
     expect(x).toBeLessThan(9.1 * AIM_PX_PER_DEG);
     expect(y).toBeCloseTo(0);
   });
 
-  it('twist: turning the forearm goes sideways, pointing it sideways does nothing', () => {
-    const twisted = play(started('twist'), (d) => about(Y, d), 30);
-    expect(twisted.x).toBeGreaterThan(27 * TWIST_PX_PER_DEG);
-    expect(twisted.y).toBeCloseTo(0);
-    expect(play(started('twist'), right, 10).x).toBeCloseTo(0);
-    expect(play(started('twist'), up, 10).y).toBeLessThan(-8 * AIM_PX_PER_DEG);
+  it('turning the forearm over moves nothing', () => {
+    const { x, y } = play(started(), (d) => about(Y, d), 40);
+    expect(x).toBeCloseTo(0);
+    expect(y).toBeCloseTo(0);
   });
 
   it('turning back brings the cursor back', () => {
-    const drag = started('aim');
+    const drag = started();
     play(drag, right, 10);
     expect(Math.abs(play(drag, (d) => right(10 - d), 9).x)).toBeLessThan(0.5 * AIM_PX_PER_DEG);
   });
 
   it('ignores the jerk of the pinch itself and small wobbles', () => {
-    const drag = started('aim');
+    const drag = started();
     drag.reading(right(5), 100); // within the grace: the new starting point
     for (let t = 210; t < 1500; t += 16) drag.reading(right(5 + Math.sin(t) * 0.9), t);
     expect(drag.offset).toEqual({ x: 0, y: 0 });
   });
 
   it('a sudden flip of the frame is not movement, and it carries on from there', () => {
-    const drag = started('aim');
+    const drag = started();
     const before = play(drag, right, 10).x;
     expect(drag.reading(right(-170), 3000).x).toBe(before);
     expect(drag.reading(right(-170), 3016).x).toBeCloseTo(before);
   });
 
   it('says whether the band has spoken', () => {
-    const drag = new WristDrag('aim', 0, 200);
+    const drag = new WristDrag(0, 200);
     expect(drag.heard).toBe(false);
     drag.reading(LEVEL, 5);
     expect(drag.heard).toBe(true);
@@ -138,9 +135,9 @@ describe('WristDrag', () => {
 describe('the pointing style', () => {
   it('cycles, and falls back to arm', () => {
     expect(nextPointStyle('arm')).toBe('aim');
-    expect(nextPointStyle('twist')).toBe('arm');
-    expect(parsePointStyle('twist')).toBe('twist');
-    expect(parsePointStyle('nonsense')).toBe('arm');
+    expect(nextPointStyle('aim')).toBe('arm');
+    expect(parsePointStyle('aim')).toBe('aim');
+    expect(parsePointStyle('twist')).toBe('arm');
     expect(parsePointStyle(null)).toBe('arm');
   });
 });

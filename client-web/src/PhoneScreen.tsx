@@ -710,7 +710,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
     ];
   };
 
-  // Aim or Twist: the wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
+  // Aim: the wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
   const wrist = useWristPointer((id, at, time) => {
     if (focusRef.current === 'view') tracker.current.move(id, at.x, at.y, time).forEach(handleGestureRef.current);
   }, setLastInput);

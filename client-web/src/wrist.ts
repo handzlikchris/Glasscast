@@ -6,10 +6,10 @@
 // reference and only the change since then moves the cursor: any starting pose works.
 //
 // The band sits on the forearm, so it sees where the forearm points and how it twists, not the
-// hand bending at the wrist joint. Hence two styles to choose from:
-//   aim    the forearm as a laser pointer: left/right and up/down
-//   twist  turning the forearm moves left/right, tilting it up/down
+// hand bending at the wrist joint. Two styles:
+//   aim    the forearm as a laser pointer: left/right and up/down; turning it over moves nothing
 //   arm    the glasses' own pinch-drag, as before (and whenever the band says nothing)
+// (A third, turning the forearm for left/right, was tried on the device and dropped, 2026-12-02.)
 //
 // This file is the pure part (tested); useWristPointer.ts connects it to the sensor and a screen.
 
@@ -17,13 +17,12 @@ export type Vec3 = [number, number, number];
 /** A unit quaternion in the W3C order, [x, y, z, w]. */
 export type Quat = [number, number, number, number];
 
-export const POINT_STYLES = ['arm', 'aim', 'twist'] as const;
+export const POINT_STYLES = ['arm', 'aim'] as const;
 export type PointStyle = (typeof POINT_STYLES)[number];
-export const POINT_LABEL: Record<PointStyle, string> = { arm: 'Arm', aim: 'Aim', twist: 'Twist' };
+export const POINT_LABEL: Record<PointStyle, string> = { arm: 'Arm', aim: 'Aim' };
 export const POINT_SAYS: Record<PointStyle, string> = {
   arm: 'pinch and move your hand',
   aim: 'pinch and point your forearm',
-  twist: 'pinch, turn your forearm left/right, tilt it up/down',
 };
 
 const STORAGE_KEY = 'glasses.pointBy';
@@ -121,9 +120,8 @@ export function wristTurn(reference: Quat, now: Quat): WristTurn {
 
 // ---- one pinch ----
 
-/** View pixels per degree. The view is 600 px: about ±19° of aim, ±33° of twist, from edge to edge. */
+/** View pixels per degree. The view is 600 px: about ±19° from edge to edge. */
 export const AIM_PX_PER_DEG = 16;
-export const TWIST_PX_PER_DEG = 9;
 /** Degrees the wrist may wander in a pinch before it counts as moving: holding still must stay possible. */
 export const STILL_DEG = 1;
 /** More than this between two readings is the band's frame settling (it mirrors for the wrist), not you. */
@@ -156,7 +154,6 @@ export class WristDrag {
   offset: Offset = { x: 0, y: 0 };
 
   constructor(
-    private readonly style: Exclude<PointStyle, 'arm'>,
     private readonly startedAt: number,
     private readonly graceMs: number,
   ) {}
@@ -176,7 +173,7 @@ export class WristDrag {
     }
 
     const turn = wristTurn(this.reference, q);
-    const now: Offset = { x: this.style === 'aim' ? turn.right : turn.twist, y: turn.down };
+    const now: Offset = { x: turn.right, y: turn.down };
     if (!this.moving) {
       if (Math.hypot(now.x, now.y) > STILL_DEG) {
         // Moving: count from here, so the cursor doesn't jump by the dead zone.
@@ -197,7 +194,7 @@ export class WristDrag {
     }
     this.raw = now;
     this.offset = {
-      x: this.base.x + this.turned.x * (this.style === 'aim' ? AIM_PX_PER_DEG : TWIST_PX_PER_DEG),
+      x: this.base.x + this.turned.x * AIM_PX_PER_DEG,
       y: this.base.y + this.turned.y * AIM_PX_PER_DEG,
     };
     return this.offset;

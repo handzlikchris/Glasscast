@@ -1,5 +1,5 @@
 // Lets the wristband move a pinch (wrist.ts), for the PC and the phone screen alike. The screens'
-// GestureTracker only sees positions: with Aim or Twist on, they come from the band from its first
+// GestureTracker only sees positions: with Aim on, they come from the band from its first
 // reading in the pinch, and the glasses' own pinch-drag is ignored. A pinch the band says nothing
 // in works as before (Arm), so the cursor always moves.
 import { useEffect, useRef, useState } from 'react';
@@ -22,7 +22,7 @@ interface Press {
 
 export interface WristPointer {
   style: PointStyle;
-  /** The bar button: Arm, Aim, Twist. */
+  /** The bar button: Arm or Aim. */
   cycle(): void;
   down(id: number, at: Point, time: number): void;
   /** A pointer event's position during the press: the band's, or the same one if it has none. */
@@ -42,7 +42,7 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
   const sayRef = useRef(say);
   sayRef.current = say;
 
-  // The band streams while Aim or Twist is on and the page shows; not otherwise (its battery).
+  // The band streams while Aim is on and the page shows; not otherwise (its battery).
   const on = style !== 'arm';
   useEffect(() => {
     if (!on) return;
@@ -79,7 +79,7 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
     },
     down(id, at, time) {
       if (press.current || styleRef.current === 'arm') return;
-      const drag = new WristDrag(styleRef.current, time, DEFAULT_GESTURES.tapGraceMs ?? 0);
+      const drag = new WristDrag(time, DEFAULT_GESTURES.tapGraceMs ?? 0);
       press.current = { id, startedAt: time, base: at, drag, movedAt: -Infinity };
     },
     at(id, at) {

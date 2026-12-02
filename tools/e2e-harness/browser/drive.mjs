@@ -218,8 +218,8 @@ try {
   check('short tap clicks', actions.includes('click Left'));
   await shot('3-pointer');
 
-  // 3b. The wristband instead of the arm: Aim follows where the forearm points, Twist how it turns,
-  //     from wherever it was when the pinch began; the glasses' own drag is ignored, and back on Arm
+  // 3b. The wristband instead of the arm: Aim follows where the forearm points (turning it over
+  //     moves nothing), from wherever it was when the pinch began; the glasses' own drag is ignored, and back on Arm
   //     the band is let go (its battery).
   const lastMove = async () => {
     const move = (await input()).filter((a) => a.startsWith('move ')).at(-1) ?? '';
@@ -235,25 +235,23 @@ try {
   const aimed = await lastMove();
   await wristPinch({ up: 5 });
   const raised = await lastMove();
-  await tapBar('button[data-point]');
-  const twistStyle = await pointStyle();
-  await wristPinch({ twist: 15 });
+  await wristPinch({ twist: 30 });
   const twisted = await lastMove();
   const bandOn = await page.evaluate(() => window.__band.running);
-  // Twist is the widest label: the bar's buttons must still lie inside it.
-  const twistFits = await page.$eval('.toolbar.top', (el) => {
+  // scrollWidth misses an overflow to the left: the bar's buttons must lie inside it.
+  const barFits = await page.$eval('.toolbar.top', (el) => {
     const bar = el.getBoundingClientRect();
     return el.firstElementChild.getBoundingClientRect().left >= bar.left && el.lastElementChild.getBoundingClientRect().right <= bar.right;
   });
   await tapBar('button[data-point]');
   await sleep(100);
   const bandOff = await page.evaluate(() => window.__band.running);
-  check('Aim and Twist move the cursor from the wristband, not the arm; Arm lets the band go',
-    aimStyle === 'aim' && twistStyle === 'twist' && (await pointStyle()) === 'arm' &&
+  check('Aim moves the cursor from the wristband, not the arm; Arm lets the band go',
+    aimStyle === 'aim' && (await pointStyle()) === 'arm' &&
       aimed[0] < atStart[0] && Math.abs(aimed[1] - atStart[1]) < 0.02 * atStart[1] &&
       raised[1] < aimed[1] && Math.abs(raised[0] - aimed[0]) < 0.02 * aimed[0] &&
-      twisted[0] > raised[0] && twistFits && armBand === 0 && bandOn === 1 && bandOff === 0,
-    `start ${atStart}, aim left ${aimed}, aim up ${raised}, twist right ${twisted}, band ${armBand}/${bandOn}/${bandOff}, bar fits ${twistFits}`);
+      Math.abs(twisted[0] - raised[0]) <= 2 && Math.abs(twisted[1] - raised[1]) <= 2 && barFits && armBand === 0 && bandOn === 1 && bandOff === 0,
+    `start ${atStart}, aim left ${aimed}, aim up ${raised}, turned over ${twisted}, band ${armBand}/${bandOn}/${bandOff}, bar fits ${barFits}`);
 
   // 4. (Scrolling is by swipes in Pointer mode now: see step 17.)
 
@@ -796,7 +794,6 @@ try {
   const phoneBefore = await phoneCursor();
   await wristPinch({ right: 5 });
   const phoneAfter = await phoneCursor();
-  await tapBar('button[data-point]');
   await tapBar('button[data-point]');
   check('a phone session: the cursor follows the wristband too',
     phoneAfter.x - phoneBefore.x > 40 && Math.abs(phoneAfter.y - phoneBefore.y) <= 2 && phoneBar.fits,

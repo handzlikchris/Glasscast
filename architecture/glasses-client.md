@@ -24,7 +24,7 @@ pointer drags (pinch-drag) and `history.back()` (middle-finger pinch).
 | `src/apps/` | Phone app profiles (Chrome, Claude, Walk): gestures made for one app, the highlight, ✦ per app. See [app-profiles.md](app-profiles.md). |
 | `src/PhoneScreen.tsx` | A phone session (see [phone-mode.md](phone-mode.md)): `phoneConnect.ts` (relay, connect code, pairing, handshake), `phoneRoute.ts` (the phone's id on this server), `phoneTrust.ts` (the crypto), `phoneSignal.ts` (relay socket), `phoneRtc.ts`, `phoneProtocol.ts`. |
 | `src/gestures.ts` | `GestureTracker` (tap vs drag, 10 px / 500 ms; an *armed* press, the second of a pair, drags with the button held, and `hold()` after `HOLD_DRAG_MS` 400 holds it still), `TapThenHold` (spots that second press), `DOUBLE_TAP_MS` 350. See "Pinches" below. |
-| `src/wrist.ts`, `src/wristSensor.ts`, `src/useWristPointer.ts` | The cursor from the wristband (Aim, Twist): the maths, the sensor, the hook both screens use. See "Moving the cursor with the wristband" below. |
+| `src/wrist.ts`, `src/wristSensor.ts`, `src/useWristPointer.ts` | The cursor from the wristband (Aim): the maths, the sensor, the hook both screens use. See "Moving the cursor with the wristband" below. |
 | `src/SensorProbe.tsx` | **Sensors** on the first screen: the wristband, the head and a pinch, live. |
 | `src/controls.ts`, `src/geometry.ts` | Cursor/pan/scroll maths and letterbox geometry (see [input-and-desktop.md](input-and-desktop.md)). |
 | `src/overlay.ts` | Canvas: cursor (white or high-contrast yellow), region box, pan-edge glow. |
@@ -95,14 +95,16 @@ them, 14 px of travel (`tapThreshold`, was 10) from where the hand then was star
 
 ## Moving the cursor with the wristband (2026-12-02, trying it out)
 
-**Arm / Aim / Twist** on both bars (kept in localStorage, `glasses.pointBy`, default Arm) says what
+**Arm / Aim** on both bars (kept in localStorage, `glasses.pointBy`, default Arm) says what
 moves the cursor in a pinch:
 
 | Style | Left / right | Up / down |
 | --- | --- | --- |
 | Arm | the glasses' own pinch-drag (moving the hand) | the same |
 | Aim | where the forearm points | where the forearm points |
-| Twist | turning the forearm, like a key | tilting the forearm |
+
+A third style, **Twist** (turning the forearm like a key for left/right), was tried on the device
+the same day and dropped: turning shouldn't move the cursor sideways (user). Aim ignores it.
 
 - **The sensor:** the Neural Band is a `RelativeOrientationSensor` with `sensorId: 'emg-wrist'`
   ([Meta's page](https://wearables.developer.meta.com/docs/develop/webapps/build/wrist/)).
@@ -110,19 +112,19 @@ moves the cursor in a pinch:
   glasses' own carries `__imuQuatWrapped`, a moment after the page loads. Quaternions come w first
   unless `__imuQuatOrder` says `xyzw`. The band's frame: +Y along the forearm; world +Z is up.
 - **What it can't see:** the band is on the forearm, so bending the hand at the wrist joint moves
-  nothing. Hence Aim and Twist rather than "hand up, hand down".
+  nothing. Hence Aim rather than "hand up, hand down".
 - **Every pinch takes its own reference** (the heading drifts), so any starting pose works and
   turning back brings the cursor back. `wrist.ts`: `wristTurn` (degrees right, down, twist since
   the reference), `WristDrag` (one pinch: nothing in the 0.2 s grace, a 1° dead zone, a One Euro
-  filter, `AIM_PX_PER_DEG` 16, `TWIST_PX_PER_DEG` 9; a jump over 45° between readings is the
+  filter, `AIM_PX_PER_DEG` 16; a jump over 45° between readings is the
   band's frame settling, not you).
 - `useWristPointer.ts` feeds those positions to the same `GestureTracker` instead of the pointer
   events', so taps, holds and tap-and-a-half are unchanged. A pinch without a reading from the band
   is moved by the arm as before, and the readout says so.
-- `wristSensor.ts` holds one sensor while Aim or Twist is on and the page shows: the band streams
+- `wristSensor.ts` holds one sensor while Aim is on and the page shows: the band streams
   outside pinches only then, at a cost to its battery. Arm or a hidden page stops it.
-- **Sensors** on the first screen shows the band's degrees live, with two dots moved by Aim (A) and
-  Twist (T); a pinch centres them.
+- **Sensors** on the first screen shows the band's degrees live, with a dot moved as Aim moves the
+  cursor; a pinch centres it.
 
 ## Swipes (interface decision, 2026-09-27)
 

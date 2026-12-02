@@ -989,7 +989,7 @@ export function SessionScreen({ onEnded, onLeave }: Props) {
     buttonDown.current = false;
   };
 
-  // Aim or Twist: the wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
+  // Aim: the wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
   const wrist = useWristPointer((id, at, time) => {
     // Its positions have no display edge to be pinned against (see edgeScrollStep).
     lastPointer.current = null;

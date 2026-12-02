@@ -1,13 +1,13 @@
 // A diagnostic screen: what the glasses' page receives from its sensors and from a pinch-drag.
 //
 // WRIST is the Neural Band itself (wristSensor.ts): how far the forearm turned since the last pinch,
-// with two dots moved by it, A as Aim and T as Twist would move the cursor. orient and motion are
+// with a dot moved as Aim would move the cursor. orient and motion are
 // the glasses, so the head (Meta's docs, develop/webapps/build/wrist).
 //
 // It shows the live values, and after each pinch how far each one moved during it (the numbers
 // to read out). Swipe left leaves. Nothing is sent anywhere.
 import { useEffect, useRef, useState } from 'react';
-import { AIM_PX_PER_DEG, TWIST_PX_PER_DEG, wristTurn, type Quat } from './wrist';
+import { AIM_PX_PER_DEG, wristTurn, type Quat } from './wrist';
 import { WRIST_STATE_SAYS, WristSensor, type WristState } from './wristSensor';
 
 type Values = Record<string, number | string | boolean | null>;
@@ -31,7 +31,6 @@ export function SensorProbe({ onLeave }: { onLeave(): void }) {
   const [started, setStarted] = useState(false);
   const [wrist, setWrist] = useState<WristState | null>(null);
   const aimDot = useRef<HTMLDivElement>(null);
-  const twistDot = useRef<HTMLDivElement>(null);
 
   const put = (prefix: string, values: Values) => {
     counts.current[prefix] = (counts.current[prefix] ?? 0) + 1;
@@ -63,9 +62,7 @@ export function SensorProbe({ onLeave }: { onLeave(): void }) {
       reference ??= q;
       const turn = wristTurn(reference, q);
       put('wrist', { right: round(turn.right), down: round(turn.down), twist: round(turn.twist) });
-      const y = turn.down * AIM_PX_PER_DEG;
-      place(aimDot.current, turn.right * AIM_PX_PER_DEG, y);
-      place(twistDot.current, turn.twist * TWIST_PX_PER_DEG, y);
+      place(aimDot.current, turn.right * AIM_PX_PER_DEG, turn.down * AIM_PX_PER_DEG);
     }, setWrist);
     band.start();
     const pointer = (e: PointerEvent) => {
@@ -139,7 +136,7 @@ export function SensorProbe({ onLeave }: { onLeave(): void }) {
   return (
     <main className="probe" onPointerDown={() => !started && start()} style={{ touchAction: 'none' }}>
       <h2>Sensors · swipe left to leave</h2>
-      <p className="probe-hint">A pinch centres the dots. Then point your forearm around (A), or turn it like a key (T).</p>
+      <p className="probe-hint">A pinch centres the dot. Then point your forearm around.</p>
       <div className="probe-last">
         <b>Last pinch moved:</b>{' '}
         {lastPinch.length === 0 ? '(pinch once)' : lastPinch.slice(0, 10).map(([k, d]) => `${k} ${d}`).join(' · ')}
@@ -148,7 +145,6 @@ export function SensorProbe({ onLeave }: { onLeave(): void }) {
         <b>WRIST ({counts.current.wrist ?? 0})</b> {wrist ? WRIST_STATE_SAYS[wrist] : ''} {(groups.get('wrist') ?? []).join(' · ')}
       </div>
       <div ref={aimDot} className="probe-dot">A</div>
-      <div ref={twistDot} className="probe-dot twist">T</div>
       {[...groups].filter(([g]) => g !== 'wrist').map(([g, rows]) => (
         <div key={g} className="probe-row">
           <b>

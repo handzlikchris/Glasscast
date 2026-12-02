@@ -239,9 +239,9 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   go to release (held still: press and release in place, a long press on the phone). PC:
   `mouseButton` message, released by the PC itself on mode change or session end. (The
   pinch-then-hold → controls gesture and a short-lived "hold still, then move" drag are gone.)
-- **Arm / Aim / Twist** (both bars, 2026-12-02, branch `wrist-pointer`, being tried): what moves the
-  cursor in a pinch. Arm = the glasses' pinch-drag; Aim = where the forearm points; Twist = turning
-  the forearm (left/right) and tilting it. From the Neural Band's own sensor (`emg-wrist`), counted
+- **Arm / Aim** (both bars, 2026-12-02, branch `wrist-pointer`, being tried): what moves the
+  cursor in a pinch. Arm = the glasses' pinch-drag; Aim = where the forearm points (turning it
+  over moves nothing; a Twist style was dropped). From the Neural Band's own sensor (`emg-wrist`), counted
   from where the wrist was when the pinch began (`architecture/glasses-client.md`).
 - **Pointer mode (default).** Pinch-drag moves the cursor; pinch clicks (waits 350 ms for a second
   pinch → double-click). Swipes: **up/down scroll** 3 notches (default), the doubles above
