@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isDeviceRemembered } from './connection';
 import { loadFeatures, type Features } from './features';
+import { newerBuildWaits } from './newBuild';
 import { forgetPairing, loadPairing } from './phoneTrust';
 import { PairingScreen } from './PairingScreen';
 import { PhoneScreen } from './PhoneScreen';
@@ -38,16 +39,28 @@ export function App() {
   const leftAt = useRef(-Infinity);
   usePinchPressesFocused(phase.kind !== 'session');
 
+  // The next phone session on a relay: with a newer page on the server, by reloading it (it goes
+  // straight to the phone), or the glasses would go on with the old one until Restart.
+  const openingPhone = useRef(false);
+  const openPhone = () => {
+    const open = () => setPhase({ kind: 'session', target: 'phone', attempt: Date.now() });
+    if (features?.pc !== false) return open();
+    if (openingPhone.current) return;
+    openingPhone.current = true;
+    void newerBuildWaits().then((newer) => {
+      openingPhone.current = false;
+      if (newer) location.reload();
+      else open();
+    });
+  };
+
   // PC: remembered glasses (approved in the last 24 h) skip pairing, which is approved on the PC.
   // Phone: straight in; the phone pairs the glasses itself (Approve on the phone) when needed.
   const start = (target: SessionTarget) => {
     if (performance.now() - leftAt.current < CHOOSE_GUARD_MS) return;
     saveTarget(target);
-    setPhase(
-      target === 'phone' || isDeviceRemembered()
-        ? { kind: 'session', target, attempt: Date.now() }
-        : { kind: 'pairing', target, attempt: Date.now() },
-    );
+    if (target === 'phone') openPhone();
+    else setPhase({ kind: isDeviceRemembered() ? 'session' : 'pairing', target, attempt: Date.now() });
   };
 
   switch (phase.kind) {
@@ -120,7 +133,7 @@ export function App() {
       // (the glasses' display off, mostly): that one comes back by itself once the display is on
       // (user, 2026-12-01). Remembered glasses need no approval for it.
       const phone = phase.target === 'phone';
-      const reconnect = () => setPhase({ kind: 'session', target: phase.target, attempt: Date.now() });
+      const reconnect = () => (phone ? openPhone() : setPhase({ kind: 'session', target: 'pc', attempt: Date.now() }));
       const remembered = phone ? loadPairing() !== null : isDeviceRemembered();
       const pairAgain = () => {
         if (phone) {

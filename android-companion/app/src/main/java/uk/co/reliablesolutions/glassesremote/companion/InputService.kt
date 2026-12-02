@@ -119,31 +119,40 @@ class InputService : AccessibilityService() {
     private fun isLaunchable(pkg: String): Boolean =
         launchable.getOrPut(pkg) { packageManager.getLaunchIntentForPackage(pkg) != null }
 
-    /** The app's top window on screen (a split-screen half, a pop-up, the full screen), or null. */
-    fun appWindow(pkg: String): Rect? {
-        val bounds = Rect()
-        return windows
-            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-            .sortedByDescending { it.layer }
-            .firstNotNullOfOrNull { window ->
-                if (window.root?.packageName?.toString() != pkg) return@firstNotNullOfOrNull null
-                window.getBoundsInScreen(bounds)
-                Rect(bounds)
-            }
+    /** The app's windows on screen, top first, with their bounds. */
+    private fun windowsOf(pkg: String): List<Pair<AccessibilityNodeInfo, Box>> = windows
+        .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        .sortedByDescending { it.layer }
+        .mapNotNull { window ->
+            val root = window.root?.takeIf { it.packageName?.toString() == pkg } ?: return@mapNotNull null
+            root to boxOf(window)
+        }
+
+    private fun boxOf(window: AccessibilityWindowInfo): Box {
+        val r = Rect()
+        window.getBoundsInScreen(r)
+        return Box(r.left, r.top, r.right, r.bottom)
     }
 
-    /** The root of the app's top window on screen, for its controls (app profiles), or null. */
+    /** The app's main window on screen (a split-screen half, a pop-up view, the full screen), or null ([AppWindows]). */
+    fun appWindow(pkg: String): Box? {
+        val found = windowsOf(pkg).map { it.second }
+        return AppWindows.main(found)?.let(found::get)
+    }
+
+    /** The root of the app's front window on screen, for its controls (app profiles), or null ([AppWindows]). */
     fun appRoot(pkg: String): AccessibilityNodeInfo? {
         // This service doesn't take content-changed events, so Android's node cache for it goes
         // stale: after Claude's dictation ended it still showed the listening row and no microphone
         // (S25, 2026-11-12). Read the screen as it is now.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) clearCache()
-        return windows
-            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-            .sortedByDescending { it.layer }
-            .firstNotNullOfOrNull { window -> window.root?.takeIf { it.packageName?.toString() == pkg } }
-            ?.also { it.refresh() }
+        val found = windowsOf(pkg)
+        return AppWindows.front(found.map { it.second })?.let { found[it].first }?.also { it.refresh() }
     }
+
+    /** The phone's on-screen keyboard is up. */
+    fun keyboardShown(): Boolean =
+        windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD && !boxOf(it).flat }
 
     /**
      * The app the glasses' view follows when nothing else says which: the top floating window's
@@ -151,10 +160,10 @@ class InputService : AccessibilityService() {
      */
     fun appToFit(screenWidth: Int, screenHeight: Int): String? {
         val apps = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.sortedByDescending { it.layer }
-        val bounds = Rect()
         val floating = apps.firstOrNull { window ->
-            window.getBoundsInScreen(bounds)
-            bounds.width() * bounds.height() < 0.9 * screenWidth * screenHeight
+            val box = boxOf(window)
+            AppWindows.isView(box, screenWidth, screenHeight) &&
+                (box.right - box.left) * (box.bottom - box.top) < 0.9 * screenWidth * screenHeight
         }
         val chosen = floating ?: apps.firstOrNull { it.isActive } ?: apps.firstOrNull()
         return chosen?.root?.packageName?.toString()?.takeIf { it != packageName }
@@ -337,14 +346,14 @@ class InputService : AccessibilityService() {
         }, null)
     }
 
-    fun nav(action: NavAction): Boolean = performGlobalAction(
-        when (action) {
-            NavAction.BACK -> GLOBAL_ACTION_BACK
-            NavAction.HOME -> GLOBAL_ACTION_HOME
-            NavAction.RECENTS -> GLOBAL_ACTION_RECENTS
-            NavAction.NOTIFICATIONS -> GLOBAL_ACTION_NOTIFICATIONS
-        },
-    )
+    fun nav(action: NavAction): Boolean = when (action) {
+        NavAction.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+        NavAction.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
+        NavAction.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+        NavAction.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+        // Android's Back closes the keyboard first. With it gone already, it would leave the screen instead.
+        NavAction.HIDE_KEYBOARD -> !keyboardShown() || performGlobalAction(GLOBAL_ACTION_BACK)
+    }
 
     /**
      * Inserts text at the cursor of the focused text field (or at its end). Accessibility can only

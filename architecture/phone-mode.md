@@ -179,7 +179,7 @@ the companion's setup screen, **Pair again** on the glasses' ended screen.
 | Playout delay | Every frame carries the RTP playout-delay extension at 0/0 (field trial `WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/`): the glasses show a frame as soon as it's decoded, with no jitter buffer. `adb shell setprop log.tag.GlasscastBuffered VERBOSE` turns it off for the next session, to compare (`INFO` undoes it) | Chrome sizes its jitter buffer from the biggest frames it has seen and forgets them slowly: in PC sessions on the LAN it held frames 19 ms until the first big frame (≥ 20 KB, an app switch) and ~106 ms after it, for the rest of the session (stats log, 2026-09-27/28). Screen video is all tiny frames and a few huge ones (2026-12-01) |
 | Type | The PC session's `TypePanel`, same steps: text box and composer → **Send text** → **Send** (keys: Send, ⏎, ⌫). Send presses the app's own send button: a clickable view labelled "Send" or "Send …", the one nearest the text field (Claude, ChatGPT and WhatsApp take Enter as a new line); else the field's editor action (send/go/done); else Enter. ⏎ is a plain Enter. For 0.8 s after the panel moves focus to Send text or Send, that button ignores presses (`guardMs`) | Same habit on both targets; the composer's Insert pinch reached the page late on the S25 |
 | Glasses controls | Pinch-drag moves the cursor, a pinch taps. Swipes from `swipes.ts`, shared with PC sessions. Bar: Apps · Back · Home · Notif · Type · ↕ · ✦ · ? · End, opened with Apps focused (so Back then a pinch is the app overview from anywhere; 2026-10-05). ↕ sets how far a scroll swipe goes for the app shown: 150/100/75/50/25 % of the first swipe, 75 % to start, kept in localStorage by app name apart from the PC's levels; ✦ turns the app's profile on or off ([app-profiles.md](app-profiles.md)); ? shows the shortcuts; End returns to the PC/Phone choice | Same habits on both targets |
-| What the glasses see | Always the app in front: the phone crops to its window (a pop-up view, a split-screen half, or the whole screen) and follows it. When that app leaves the screen (it opened another, or Home and another app), the app in front is followed instead (`appToFit`: the top floating window's app, else the active one); with none, the whole screen. No Region or Fit (removed 2026-09-30, user's choice: never used) | Nothing to set up; a hand-placed crop went stale as soon as the app changed |
+| What the glasses see | Always the app in front: the phone crops to its main window (a pop-up view, a split-screen half, or the whole screen) and follows it: the largest of the app's windows, as its menus, dialogs, the Copy/Paste toolbar and text selection handles are windows of their own on top (following the top one filled the glasses with an 80 px selection handle; `AppWindows.kt`, 2026-12-02). When that app leaves the screen (it opened another, or Home and another app), the app in front is followed instead (`appToFit`: the top floating window's app, else the active one); with none, the whole screen. No Region or Fit (removed 2026-09-30, user's choice: never used) | Nothing to set up; a hand-placed crop went stale as soon as the app changed |
 | Typing | As a keyboard first (the accessibility service is also an input method), else `ACTION_SET_TEXT` | Apps that draw their own text take keyboard input once their keyboard is open |
 | Input | `AccessibilityService`: `dispatchGesture`, `performGlobalAction`, text | Public API, no ADB, no root |
 | Coordinates | Glasses send 0..1 **within the video frame**; the phone maps through its current crop | The phone alone knows the crop |
@@ -237,7 +237,7 @@ Phone → glasses (`CompanionProtocol.cs`): `pairKey{key}`, `paired`, `pairFaile
 - Glasses → phone: `tap{x,y}`, `doubleTap{x,y}`, `touch{phase,x,y}` (`down`/`move`/`up`: a finger
   held down by tap-and-a-half, ~25 moves a second; lifted when the session ends),
   `longPress{x,y}` (still parsed, no longer sent), `swipe{x1,y1,x2,y2,ms}` (ms 50..2000),
-  `nav{action}` (`back`, `home`, `recents`, `notifications`), `typeText{text}` (≤ 500 chars,
+  `nav{action}` (`back`, `home`, `recents`, `notifications`, `hideKeyboard`: Back, only while the keyboard is up), `typeText{text}` (≤ 500 chars,
   flattened, never Enter), `key{key}` (`Enter`, `Backspace`, `Send`: the app's send button),
   `switchApp{dir}` (`previous`/`next`; still parsed, no longer sent: left twice
   now opens the app overview with `nav{recents}`, and the phone shows the whole screen until an
@@ -252,7 +252,7 @@ Phone → glasses (`CompanionProtocol.cs`): `pairKey{key}`, `paired`, `pairFaile
   paused instead of 15 s; 2026-11-12), `stats{...}` (once a second while visible: the glasses'
   video figures for the phone's stats log, numbers or null under fixed names only; see
   "Measuring").
-- Phone → glasses: `screen{width, height, region, app?, pkg?}` (the crop, the followed app's name
+- Phone → glasses: `screen{width, height, region, app?, pkg?, keyboard}` (the crop, the followed app's name
   and its package, which picks its profile), `controls{pkg, items}` and `walked{pkg, item?}`
   (items `{x, y, w, h, kind, label, id}`, boxes 0..1 in the frame; a field's label is its hint,
   never its text; no password fields),

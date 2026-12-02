@@ -845,10 +845,13 @@ try {
   const relay = await browser.newPage();
   await relay.setViewport({ width: 600, height: 600 });
   await relay.setRequestInterception(true);
+  let newBuildServed = false;
   relay.on('request', (r) =>
     r.url().endsWith('/features')
       ? r.respond({ contentType: 'application/json', body: '{"pc":false,"phone":true}' })
-      : r.continue());
+      : newBuildServed && r.url() === `${BASE}/` && !r.isNavigationRequest()
+        ? r.respond({ contentType: 'text/html', body: '<script type="module" src="/assets/index-newer.js"></script>' })
+        : r.continue());
   await relay.goto(`${BASE}/`, { waitUntil: 'load' });
   const straight = await relay.waitForSelector('.phone-stage', { timeout: 5000 }).then(() => true, () => false);
   await relay.$$eval('.toolbar.top button', (els) => els.at(-1).click()); // End
@@ -859,6 +862,21 @@ try {
   }));
   check('without a PC the page goes straight to the phone, and End stays on the first screen',
     straight && afterEnd.buttons === 'Phone' && afterEnd.focus === 'Phone', `straight ${straight}, after End ${JSON.stringify(afterEnd)}`);
+
+  // 24. The next phone session there: the same page while the server has no newer one, else a reload.
+  const phoneAgain = async () => {
+    await relay.evaluate(() => (window.__samePage = true));
+    await relay.$eval('.choose button', (el) => el.click());
+    await sleep(2500);
+    return relay.evaluate(() => ({ same: window.__samePage === true, phone: !!document.querySelector('.phone-stage') }));
+  };
+  const sameBuild = await phoneAgain();
+  await relay.$$eval('.toolbar.top button', (els) => els.at(-1).click()); // End
+  await sleep(1000);
+  newBuildServed = true;
+  const newBuild = await phoneAgain();
+  check('a newer page on the server is loaded with the next phone session, the same one is kept',
+    sameBuild.same && sameBuild.phone && !newBuild.same && newBuild.phone, `${JSON.stringify(sameBuild)} ${JSON.stringify(newBuild)}`);
 } finally {
   await browser.close();
 }

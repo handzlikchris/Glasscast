@@ -107,7 +107,7 @@ client-web/             glasses client (600×600)
 tests/                  xUnit: unit + WebSocket integration (TestServerHost) + real H.264 encoder
 android-companion/      phone companion app (Kotlin, no AndroidX, libwebrtc + OkHttp); see its README
 tools/e2e-harness/      DEV-ONLY host (auto-approves pairing, records input and app switches) +
-                        browser/drive.mjs (headless Chrome, 52 checks)
+                        browser/drive.mjs (headless Chrome, 53 checks)
 deploy/                 Caddyfile, firewall.ps1; Caddyfile.relay + relay/ (start scripts, systemd unit)
 scripts/run.ps1         builds client if needed, runs server (-Dev, -Lan)
 scripts/publish-relay.ps1  publishes the relay server with the page (self-contained)
@@ -214,9 +214,10 @@ in `client-web/src/shortcuts.ts` (tested in `shortcuts.test.ts`). **Phone app pr
 app in front may have its own gestures (Chrome: up/down twice hop by link or button, right/left
 twice by heading; Claude: down twice → the message box, then swipes step along its row; a pinch
 held still 1 s → the microphone, again while listening → Send dictation; swipe left in an artifact → Close); Back is
-never a profile's and brings the phone bar with **Apps** focused, except in an app with an
-**action grid** (2026-12-01, Claude first; `apps/grid.ts`): there Back opens a 3×3 grid of the
-app's actions, focus in the centre, up off its top reaches the bar; **✦** on that bar turns the
+never a profile's and opens the **action grid** (`apps/grid.ts`; every app since 2026-12-02): 3×3,
+focus in the centre (the app's main action, **Apps** in an app without any), the phone's **Back**,
+or **Hide keyboard** while its keyboard is up, always in the bottom left, up off its top reaches the
+bar (**Apps** focused); **✦** on that bar turns the
 app's profile off (or Walk on, for any app), remembered per app. Model in
 `focusnav.ts`; the app is either on the **view** (swipes act on the desktop) or on the
 **controls** (swipes move focus, a pinch presses the focused control).
@@ -524,7 +525,7 @@ or a commit message: the repo is going public. Tracked files use `glasses.exampl
   `.focus()` (the app tries a click inside the user's gesture; unconfirmed whether that counts).
 - **Caching:** Restart in the web app menu reloads from HTTP cache. The server sends
   `Cache-Control: no-cache` for the page and `immutable` for hashed `/assets` (`ClientCaching`);
-  verified: Restart picks up new builds. The pairing screen shows `Build <commit> · <time>`.
+  verified: Restart picks up new builds. On a relay so does the next phone session (`newBuild.ts`). The pairing screen shows `Build <commit> · <time>`.
 - Docs: https://wearables.developer.meta.com/docs/develop/webapps and
   https://github.com/facebook/meta-wearables-webapp
 

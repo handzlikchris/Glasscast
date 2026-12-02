@@ -195,19 +195,21 @@ The same habits on both targets. **?** on the glasses' bar shows them during a s
 | Swipe left twice | | Next app shortcut |
 | Swipe right twice | Type | Type |
 | Swipe down twice | Back | |
-| Middle-finger pinch | The control bar | The control bar |
+| Middle-finger pinch | The action grid (up from it: the control bar) | The control bar |
 
 ### Getting around
 
-**The glasses' Back gesture (middle-finger pinch) doesn't go back on the phone.** It opens
-Glasscast's **menu bar** at the top of the view; Back again closes it and you're back on the
-phone's screen. On the bar, swipe left / right to move between buttons and pinch to press one:
+**The glasses' Back gesture (middle-finger pinch) doesn't go back on the phone.** It opens a
+small **grid of actions** for the app in front: its main action in the centre (or **Apps**), and
+always in the bottom left the phone's **Back**, which becomes **Hide keyboard** while the keyboard
+is up. Swipe to move, pinch to press. Swipe up off the top for Glasscast's **menu bar**; Back
+again closes either and you're back on the phone's screen. On the bar, swipe left / right to move between buttons and pinch to press one:
 
 | Button | Does |
 | --- | --- |
 | **Back** | The phone's Back (the same as **swiping down twice**, which needs no bar) |
 | **Home** | The phone's home screen |
-| **Apps** | The app overview: swipe left / right through your apps, pinch to pick, Back to leave. The bar opens with Apps focused, so it's Back then a pinch from anywhere |
+| **Apps** | The app overview: swipe left / right through your apps, pinch to pick, Back to leave. The bar opens with Apps focused, and in an app without actions of its own Apps is in the grid's centre, so there it's Back then a pinch |
 | **Notif** | The notification shade |
 | **Type** | A text box for the glasses' voice or handwriting composer: **Send text**, then **Send** (or **swipe right twice**) |
 | **↕** | How far one scroll swipe goes, remembered per app |

@@ -48,7 +48,12 @@ describe('the ? panel', () => {
     expect(own[1]).toEqual({ gesture: 'grid: centre', action: 'Main (main)' });
     expect(own[2]).toEqual({ gesture: 'grid: down', action: 'End (end)' });
     // Without a grid, no grid rows.
-    expect(shortcutRows('phone', { profile: WALK }).some((r) => r.gesture.startsWith('grid'))).toBe(false);
+    expect(shortcutRows('phone', { profile: WALK }).some((r) => r.gesture === 'grid: centre')).toBe(false);
+    // Back or Hide keyboard is in every app's grid.
+    for (const app of [{ profile: null }, { profile: WALK }]) {
+      expect(shortcutRows('phone', app).find((r) => r.gesture === 'grid: bottom left')?.action).toContain('keyboard');
+    }
+    expect(shortcutRows('pc').some((r) => r.gesture.startsWith('grid'))).toBe(false);
   });
 
   it("says when the app's own profile is off", () => {

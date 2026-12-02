@@ -14,6 +14,7 @@ class InputProtocolTest {
             InputProtocol.parse("""{"type":"swipe","x1":0.5,"y1":0.7,"x2":0.5,"y2":0.3,"ms":220}"""),
         )
         assertEquals(InputCommand.Nav(NavAction.RECENTS), InputProtocol.parse("""{"type":"nav","action":"recents"}"""))
+        assertEquals(InputCommand.Nav(NavAction.HIDE_KEYBOARD), InputProtocol.parse("""{"type":"nav","action":"hideKeyboard"}"""))
         assertEquals(InputCommand.TypeText("hello"), InputProtocol.parse("""{"type":"typeText","text":"hello"}"""))
         assertEquals(InputCommand.Key(KeyName.ENTER), InputProtocol.parse("""{"type":"key","key":"Enter"}"""))
         assertEquals(InputCommand.Key(KeyName.SEND), InputProtocol.parse("""{"type":"key","key":"Send"}"""))
