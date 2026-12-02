@@ -992,7 +992,7 @@ export function SessionScreen({ onEnded, onLeave }: Props) {
   const wrist = useWristPointer((id, at, time) => {
     // Its positions have no display edge to be pinned against (see edgeScrollStep).
     lastPointer.current = null;
-    gestures.current.move(id, at.x, at.y, time).forEach(handleGestureRef.current);
+    gestures.current.move(id, at.x, at.y, time, true).forEach(handleGestureRef.current);
   }, setLastInput);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -1096,9 +1096,6 @@ export function SessionScreen({ onEnded, onLeave }: Props) {
         {/* Always shown so the bar doesn't shift between modes; it only changes Pointer-mode swipes. */}
         <button type="button" data-toggle="pan" aria-pressed={panSwipes} onClick={togglePanSwipes} title="Swipes and pushing past an edge pan the view">
           Pan
-        </button>
-        <button type="button" data-aim={wrist.level} onClick={wrist.cycle} title="How far the cursor goes when you point your forearm">
-          Aim{wrist.level}
         </button>
         <button type="button" data-scroll={shownScrollLevel} onClick={cycleScrollLevel} title="Scroll strength for this app">
           ↕{shownScrollLevel}

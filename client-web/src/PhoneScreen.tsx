@@ -713,7 +713,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
 
   // The wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
   const wrist = useWristPointer((id, at, time) => {
-    if (focusRef.current === 'view') tracker.current.move(id, at.x, at.y, time).forEach(handleGestureRef.current);
+    if (focusRef.current === 'view') tracker.current.move(id, at.x, at.y, time, true).forEach(handleGestureRef.current);
   }, setLastInput);
 
   const onPointerDown = (e: ReactPointerEvent) => {
@@ -1014,9 +1014,6 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
         <button type="button" onClick={cycleScrollLevel} title="Scroll strength for this app">
           ↕{phoneLevelFor(scrollLevels, appName)}
         </button>
-        <button type="button" data-aim={wrist.level} onClick={wrist.cycle} title="How far the cursor goes when you point your forearm">
-          Aim{wrist.level}
-        </button>
         {pkg && (
           <button type="button" aria-pressed={active.on} onClick={toggleProfile} title="This app's profile on or off">
             ✦
@@ -1114,6 +1111,8 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
       <div className="status">
         <span className={connected ? 'dot' : 'dot warn'}>●</span>
         <span>{connected ? `live (${path ?? '…'})` : connectCode ? 'waiting for the code on the phone' : code ? 'pairing: approve on the phone' : media === 'new' ? phone : media}</span>
+        {/* The page goes straight here on a relay, past the first screen that shows the build. */}
+        {!connected && <span>build {__BUILD__.split(' ')[0]}</span>}
         {screen && (
           <span>
             {profileMark(active)}

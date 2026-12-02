@@ -17,40 +17,10 @@ export type Vec3 = [number, number, number];
 export type Quat = [number, number, number, number];
 
 /**
- * View pixels per degree of forearm, for Aim1 to Aim4 on the bar: each a quarter more than the one
- * before, the first a quarter more than the 16 it began with (user, 2026-12-02: too much movement to
- * reach an edge). The view is 600 px, so from the middle to an edge: 15, 12, 10 and 8 degrees.
+ * View pixels per degree of forearm: 12 degrees from the middle of the view to an edge. Picked by the
+ * user on the device (2026-12-02) from 16, 20, 25, 31 and 39.
  */
-export const AIM_PX_PER_DEG = [20, 25, 31, 39] as const;
-export const DEFAULT_AIM_LEVEL = 1;
-
-const STORAGE_KEY = 'glasses.aimLevel';
-
-/** The next level up, from the last back to 1. */
-export function nextAimLevel(level: number): number {
-  return (level % AIM_PX_PER_DEG.length) + 1;
-}
-
-export function parseAimLevel(stored: string | null): number {
-  const level = Number(stored);
-  return Number.isInteger(level) && level >= 1 && level <= AIM_PX_PER_DEG.length ? level : DEFAULT_AIM_LEVEL;
-}
-
-export function loadAimLevel(): number {
-  try {
-    return parseAimLevel(localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return DEFAULT_AIM_LEVEL;
-  }
-}
-
-export function saveAimLevel(level: number): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, String(level));
-  } catch {
-    // No storage: it just won't be remembered.
-  }
-}
+export const AIM_PX_PER_DEG = 25;
 
 // ---- quaternions ----
 
@@ -124,25 +94,28 @@ export function wristTurn(reference: Quat, now: Quat): WristTurn {
 // ---- one pinch ----
 
 /** Degrees the wrist may wander in a pinch before it counts as moving: holding still must stay possible. */
-export const STILL_DEG = 1;
+export const STILL_DEG = 1.2;
 /** More than this between two readings is the band's frame settling (it mirrors for the wrist), not you. */
 const JUMP_DEG = 45;
 
 /**
- * Smoothing: steady when slow (no jitter on a target), next to none when quick. A filter's lag is
- * 1/(2π·cutoff), and the prediction below makes up for it while moving.
+ * Smoothing: steady when slow, next to none when quick. A hand at rest trembles about 9 times a
+ * second, which shows as jitter at these sensitivities, so "quick" is judged over a whole tremble
+ * (TREMOR_MS), where it cancels out: only meant movement loosens the smoothing and is predicted.
+ * A filter's lag is 1/(2π·cutoff), and the prediction makes up for it while moving.
  */
-const MIN_CUTOFF_HZ = 3;
+const MIN_CUTOFF_HZ = 1.2;
 const CUTOFF_PER_DEG_S = 0.5;
-/** The speed is the slope of the readings over this long: they come over Bluetooth, unevenly. */
+const TREMOR_MS = 110;
+/** The speed used to predict is the slope over this long: readings come over Bluetooth, unevenly. */
 const SPEED_OVER_MS = 60;
 /**
  * The cursor is drawn where the wrist is about to be: this makes up for the band's radio and the
  * display. More would overshoot visibly when the hand stops.
  */
 const LEAD_MS = 25;
-/** Around this speed (degrees/s) prediction fades in: holding still, it would only amplify the jitter. */
-const PREDICT_FROM_DEG_S = 6;
+/** Around this speed (degrees/s) prediction fades in: on a small movement it would only add jitter. */
+const PREDICT_FROM_DEG_S = 10;
 /** Without a new reading, the cursor runs on for at most this long. */
 const COAST_MS = 50;
 
@@ -161,7 +134,7 @@ export class WristDrag {
   private last: Quat | null = null;
   private lastTime = 0;
   private moving = false;
-  /** Degrees since the reference: smoothed, and how fast they change (per second). */
+  /** Degrees since the reference: smoothed, and the speed to predict with (per second; 0 when nearly still). */
   private turned: Offset = { x: 0, y: 0 };
   private speed: Offset = { x: 0, y: 0 };
   /** The filter's current lag (ms), which the prediction makes up for. */
@@ -173,12 +146,16 @@ export class WristDrag {
   constructor(
     private readonly startedAt: number,
     private readonly graceMs: number,
-    private readonly pxPerDeg: number,
   ) {}
 
   /** The band has spoken during this pinch. */
   get heard(): boolean {
     return this.last !== null;
+  }
+
+  /** It's a movement, not a tap or a hold: past the dead zone. */
+  get moved(): boolean {
+    return this.moving;
   }
 
   reading(q: Quat, time: number): void {
@@ -204,10 +181,13 @@ export class WristDrag {
     const dt = Math.max(0, time - this.lastTime) / 1000;
     this.lastTime = time;
     this.recent.push({ time, ...now });
-    while (this.recent.length > 2 && time - this.recent[0].time > SPEED_OVER_MS) this.recent.shift();
+    while (this.recent.length > 2 && time - this.recent[0].time > TREMOR_MS) this.recent.shift();
+    const latest = this.recent.filter((r) => time - r.time <= SPEED_OVER_MS);
     for (const axis of ['x', 'y'] as const) {
-      this.speed[axis] = slope(this.recent, axis);
-      const tau = 1 / (2 * Math.PI * (MIN_CUTOFF_HZ + CUTOFF_PER_DEG_S * Math.abs(this.speed[axis])));
+      // Each axis on its own: going sideways leaves up and down steady.
+      const meant = Math.abs(slope(this.recent, axis));
+      this.speed[axis] = slope(latest, axis) * (meant ** 2 / (meant ** 2 + PREDICT_FROM_DEG_S ** 2));
+      const tau = 1 / (2 * Math.PI * (MIN_CUTOFF_HZ + CUTOFF_PER_DEG_S * meant));
       this.lag[axis] = tau * 1000;
       this.turned[axis] += (dt / (dt + tau)) * (now[axis] - this.turned[axis]);
     }
@@ -215,17 +195,15 @@ export class WristDrag {
 
   /** The pinch's movement as it should be shown at [time]: on every display frame, not per reading. */
   offsetAt(time: number): Offset {
-    const speed = Math.hypot(this.speed.x, this.speed.y);
-    const sure = speed ** 2 / (speed ** 2 + PREDICT_FROM_DEG_S ** 2);
     const since = Math.min(COAST_MS, Math.max(0, time - this.lastTime));
     const on = (axis: 'x' | 'y') =>
-      this.base[axis] + (this.turned[axis] + (sure * this.speed[axis] * (since + LEAD_MS + this.lag[axis])) / 1000) * this.pxPerDeg;
+      this.base[axis] + (this.turned[axis] + (this.speed[axis] * (since + LEAD_MS + this.lag[axis])) / 1000) * AIM_PX_PER_DEG;
     return { x: on('x'), y: on('y') };
   }
 
   private restart(q: Quat, time: number): void {
     // Whatever was turned so far stays; the next degrees count from here.
-    this.base = { x: this.base.x + this.turned.x * this.pxPerDeg, y: this.base.y + this.turned.y * this.pxPerDeg };
+    this.base = { x: this.base.x + this.turned.x * AIM_PX_PER_DEG, y: this.base.y + this.turned.y * AIM_PX_PER_DEG };
     this.reference = q;
     this.lastTime = time;
     this.turned = { x: 0, y: 0 };

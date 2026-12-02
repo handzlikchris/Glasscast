@@ -2,10 +2,10 @@
 // GestureTracker only sees positions: they come from the band from its first reading in the pinch,
 // and the glasses' own pinch-drag is ignored. A pinch the band says nothing in (not worn, no
 // permission, a laptop) is moved by that drag, so the cursor always moves.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { DEFAULT_GESTURES } from './gestures';
 import type { Point } from './geometry';
-import { AIM_PX_PER_DEG, WristDrag, loadAimLevel, nextAimLevel, saveAimLevel } from './wrist';
+import { WristDrag } from './wrist';
 import { WRIST_STATE_SAYS, WristSensor } from './wristSensor';
 
 interface Press {
@@ -20,10 +20,6 @@ interface Press {
 }
 
 export interface WristPointer {
-  /** How far the cursor goes per degree: 1 to 4. */
-  level: number;
-  /** The bar button: the next level. */
-  cycle(): void;
   down(id: number, at: Point, time: number): void;
   /** A pointer event's position during the press: the band's, or the same one if it has none. */
   at(id: number, at: Point): Point;
@@ -32,10 +28,8 @@ export interface WristPointer {
   end(id: number, time: number): void;
 }
 
+/** `move`: the band moved the pinch there. Only once it's a real movement, so it always counts as one. */
 export function useWristPointer(move: (id: number, at: Point, time: number) => void, say: (text: string) => void): WristPointer {
-  const [level, setLevel] = useState(loadAimLevel);
-  const levelRef = useRef(level);
-  levelRef.current = level;
   const press = useRef<Press | null>(null);
   const moveRef = useRef(move);
   moveRef.current = move;
@@ -52,7 +46,7 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
         p.drag.reading(q, time);
       },
       (state) => {
-        // "Looking" and "waiting" pass in a moment and would hide what the button just said.
+        // "Looking" and "waiting" pass in a moment.
         if (state !== 'finding' && state !== 'starting') sayRef.current(`aim: ${WRIST_STATE_SAYS[state]}`);
       },
     );
@@ -60,7 +54,7 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
     let frame = requestAnimationFrame(function draw() {
       frame = requestAnimationFrame(draw);
       const p = press.current;
-      if (!p?.drag.heard) return;
+      if (!p?.drag.moved) return;
       const now = performance.now();
       const offset = p.drag.offsetAt(now);
       const at = { x: p.base.x + offset.x, y: p.base.y + offset.y };
@@ -79,16 +73,9 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
   }, []);
 
   return {
-    level,
-    cycle() {
-      const next = nextAimLevel(levelRef.current);
-      setLevel(next);
-      saveAimLevel(next);
-      sayRef.current(`aim sensitivity ${next} of ${AIM_PX_PER_DEG.length}`);
-    },
     down(id, at, time) {
       if (press.current) return;
-      const drag = new WristDrag(time, DEFAULT_GESTURES.tapGraceMs ?? 0, AIM_PX_PER_DEG[levelRef.current - 1]);
+      const drag = new WristDrag(time, DEFAULT_GESTURES.tapGraceMs ?? 0);
       press.current = { id, startedAt: time, base: at, drag, shown: null, readings: 0 };
     },
     at(id, at) {

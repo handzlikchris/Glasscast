@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   AIM_PX_PER_DEG,
+  STILL_DEG,
   WristDrag,
   multiply,
-  nextAimLevel,
-  parseAimLevel,
   toW3C,
   wristTurn,
   type Quat,
@@ -78,7 +77,7 @@ describe('wristTurn', () => {
 });
 
 describe('WristDrag', () => {
-  const PX = 16;
+  const PX = AIM_PX_PER_DEG;
   /** Readings every 16 ms after the grace, turning evenly to `deg`, then held there for a second. */
   const play = (drag: WristDrag, pose: (deg: number) => Quat, deg: number) => {
     let t = 300;
@@ -87,7 +86,7 @@ describe('WristDrag', () => {
     return drag.offsetAt(t);
   };
   const started = () => {
-    const drag = new WristDrag(0, 200, PX);
+    const drag = new WristDrag(0, 200);
     drag.reading(LEVEL, 10);
     return drag;
   };
@@ -118,6 +117,28 @@ describe('WristDrag', () => {
     expect(drag.offsetAt(1500)).toEqual({ x: 0, y: 0 });
   });
 
+  it("a hand's tremble does not shake the cursor, at rest or while it moves slowly", () => {
+    const drag = started();
+    play(drag, right, 5);
+    const tremble = (t: number) => 0.1 * Math.sin((2 * Math.PI * 9 * t) / 1000);
+    const at: number[] = [];
+    for (let t = 2000; t < 4000; t += 16) {
+      drag.reading(right(5 + tremble(t)), t);
+      if (t > 2500) at.push(drag.offsetAt(t).x);
+    }
+    expect(Math.max(...at) - Math.min(...at)).toBeLessThan(1.5); // the tremble itself is 5 px
+    // 2 degrees a second to the right: the cursor never turns back.
+    let last = drag.offsetAt(4000).x;
+    let back = 0;
+    for (let t = 4000; t < 5500; t += 16) {
+      drag.reading(right(5 + ((t - 4000) * 2) / 1000 + tremble(t)), t);
+      const x = drag.offsetAt(t).x;
+      back = Math.max(back, last - x);
+      last = x;
+    }
+    expect(back).toBeLessThan(0.5);
+  });
+
   it('a sudden flip of the frame is not movement, and it carries on from there', () => {
     const drag = started();
     const before = play(drag, right, 10).x;
@@ -133,8 +154,8 @@ describe('WristDrag', () => {
     let t = 300;
     for (; t < 700; t += 16) drag.reading(right((t - 300) * DEG_PER_MS), t);
     const last = t - 16;
-    // Moving began once past the dead zone (the first reading beyond 1 degree).
-    const began = 300 + 16 * Math.ceil(1 / DEG_PER_MS / 16);
+    // Moving began once past the dead zone (the first reading beyond it).
+    const began = 300 + 16 * Math.ceil(STILL_DEG / DEG_PER_MS / 16);
     const real = (at: number) => (at - began) * DEG_PER_MS * PX;
     const ahead = drag.offsetAt(last).x - real(last);
     expect(ahead).toBeGreaterThan(0);
@@ -152,32 +173,9 @@ describe('WristDrag', () => {
   });
 
   it('says whether the band has spoken', () => {
-    const drag = new WristDrag(0, 200, PX);
+    const drag = new WristDrag(0, 200);
     expect(drag.heard).toBe(false);
     drag.reading(LEVEL, 5);
     expect(drag.heard).toBe(true);
-  });
-});
-
-describe('the aim level', () => {
-  it('each step is about a quarter more, and after the last comes the first', () => {
-    for (let i = 1; i < AIM_PX_PER_DEG.length; i++) {
-      expect(AIM_PX_PER_DEG[i] / AIM_PX_PER_DEG[i - 1]).toBeCloseTo(1.25, 1);
-    }
-    expect([1, 2, 3, 4].map(nextAimLevel)).toEqual([2, 3, 4, 1]);
-  });
-
-  it('moves the cursor further for the same turn', () => {
-    const at = (pxPerDeg: number) => {
-      const drag = new WristDrag(0, 200, pxPerDeg);
-      for (let time = 10; time < 2000; time += 16) drag.reading(right(Math.min(10, Math.max(0, time - 300) / 40)), time);
-      return drag.offsetAt(2000).x;
-    };
-    expect(at(AIM_PX_PER_DEG[3]) / at(AIM_PX_PER_DEG[0])).toBeCloseTo(AIM_PX_PER_DEG[3] / AIM_PX_PER_DEG[0]);
-  });
-
-  it('falls back to the default for anything that is not a level', () => {
-    expect(parseAimLevel('3')).toBe(3);
-    for (const bad of [null, '', '0', '5', '2.5', 'aim']) expect(parseAimLevel(bad)).toBe(1);
   });
 });
