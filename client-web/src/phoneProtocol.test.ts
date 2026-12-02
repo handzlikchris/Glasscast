@@ -42,6 +42,13 @@ describe('parsePhoneMessage', () => {
     expect(screen('a'.repeat(101))).not.toHaveProperty('pkg');
   });
 
+  it("reads whether the phone's keyboard is up, and takes anything but true as no", () => {
+    const screen = (keyboard: unknown) =>
+      parsePhoneMessage(JSON.stringify({ type: 'screen', width: 1, height: 1, region: { x: 0, y: 0, width: 1, height: 1 }, keyboard }));
+    expect(screen(true)).toMatchObject({ keyboard: true });
+    for (const no of [false, undefined, 'true', 1]) expect(screen(no)).not.toHaveProperty('keyboard');
+  });
+
   it('accepts controls and walked, clamping boxes and capping labels', () => {
     const send = { x: 0.75, y: 0.875, w: 0.5, h: 0.2, kind: 'button', label: 'Send', id: '' };
     expect(parsePhoneMessage(JSON.stringify({ type: 'controls', pkg: 'com.anthropic.claude', items: [send] }))).toEqual({

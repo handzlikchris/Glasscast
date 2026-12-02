@@ -3,7 +3,7 @@
 // Back rows are text here: change them with the gestures (CLAUDE.md, "Glasses controls").
 // In a phone session with an app profile (apps/), the app's gestures come first under its name,
 // then the generic ones it leaves alone.
-import { hasGrid, type GridCell } from './apps/grid';
+import { hasGrid, type GridCell, type GridDoes } from './apps/grid';
 import { describeAction, type AppProfile } from './apps/profile';
 import { LONG_HOLD_MS } from './gestures';
 import { pcSwipeAction, phoneSwipeAction, type SwipeGesture } from './swipes';
@@ -73,6 +73,8 @@ const CELL_NAMES: Record<GridCell, string> = {
   downRight: 'grid: down, right',
 };
 
+const says = (profile: AppProfile, action: GridDoes): string => ('nav' in action ? '' : ` (${describeAction(profile, action)})`);
+
 /** An app's grid in the ? panel: how to open it, then each action from the centre out. */
 function gridRows(profile: AppProfile): ShortcutRow[] {
   if (!hasGrid(profile)) return [];
@@ -82,7 +84,7 @@ function gridRows(profile: AppProfile): ShortcutRow[] {
     { gesture: 'Back (middle pinch)', action: 'the action grid, centre first: swipes move, pinch presses, up off the top: the bar, Back: the view' },
     ...order.filter((cell) => grid[cell]).map((cell) => ({
       gesture: CELL_NAMES[cell],
-      action: `${grid[cell]!.label} (${describeAction(profile, grid[cell]!.action)})`,
+      action: `${grid[cell]!.label}${says(profile, grid[cell]!.action)}`,
     })),
   ];
 }
@@ -107,9 +109,10 @@ export function shortcutRows(target: 'pc' | 'phone', app: PhoneApp = { profile: 
     { gesture: 'two quick pinches', action: `double ${click}` },
     { gesture: 'pinch, hold, point your forearm', action: 'move the cursor' },
     { gesture: 'pinch, then pinch and move', action: target === 'pc' ? 'drag (button held)' : 'drag (finger held)' },
-    { gesture: 'Back (middle pinch)', action: target === 'pc' ? 'the bar · from the bar: Pointer' : 'the bar (Apps first) · again: the view' },
+    { gesture: 'Back (middle pinch)', action: target === 'pc' ? 'the bar · from the bar: Pointer' : "the grid: the app's actions, or Apps · up: the bar · again: the view" },
     ...(target === 'phone'
       ? [
+          { gesture: 'grid: bottom left', action: "the phone's Back, or hide its keyboard while it's up" },
           { gesture: 'in the app overview', action: 'left / right move, down: the row of apps (up: back), pinch picks, Back leaves' },
           { gesture: '✦ on the bar', action: "this app's profile on / off (any app: Walk)" },
           { gesture: 'Screen on the bar', action: "the phone's own screen lit / dark (with Shizuku)" },

@@ -57,7 +57,7 @@ export interface AppProfile {
    * second pinch still drags, as everywhere.
    */
   doubleHold?: { press: readonly string[]; says: string };
-  /** Its action grid (grid.ts): Back from the view opens it. Without one, Back brings up the bar. */
+  /** Its own actions in the grid Back opens (grid.ts), every cell but the bottom left, which is the phone's Back in every app. */
   grid?: ActionGrid;
   /**
    * While something is highlighted: 'map' = single swipes step through `moves` at once (no doubles),

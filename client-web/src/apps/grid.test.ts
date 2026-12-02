@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { gridMove, gridStart, hasGrid, type ActionGrid } from './grid';
+import { SYSTEM_CELL, gridFor, gridMove, gridStart, hasGrid, type ActionGrid } from './grid';
+import { PROFILES } from '.';
 import type { ProfileAction } from './profile';
 import { WALK } from './walk';
 
@@ -42,7 +43,38 @@ describe('the action grid', () => {
     expect(gridMove(corners, 'upLeft', 'down')).toBe('downLeft');
   });
 
-  it('a profile without actions has no grid', () => {
+  it('reaches a cell in another row or column when nothing is straight that way', () => {
+    const lone: ActionGrid = { centre: cell('main'), downLeft: cell('back') };
+    expect(gridMove(lone, 'centre', 'down')).toBe('downLeft');
+    expect(gridMove(lone, 'centre', 'left')).toBe('downLeft');
+    expect(gridMove(lone, 'downLeft', 'up')).toBe('centre');
+    expect(gridMove(lone, 'downLeft', 'right')).toBe('centre');
+    expect(gridMove(lone, 'centre', 'right')).toBeNull();
+    expect(gridMove(lone, 'centre', 'up')).toBe('bar');
+    // Straight that way wins over a nearer corner.
+    expect(gridMove({ ...lone, down: cell('end') }, 'centre', 'down')).toBe('down');
+    expect(gridMove({ left: cell('a'), right: cell('b'), downLeft: cell('c') }, 'right', 'left')).toBe('left');
+  });
+
+  it('every app has a grid: its own actions, or Apps in the centre', () => {
+    expect(gridFor({ ...WALK, grid: plus }, false)).toMatchObject(plus);
+    for (const none of [null, WALK]) {
+      expect(gridStart(gridFor(none, false))).toBe('centre');
+      expect(gridFor(none, false).centre).toMatchObject({ label: 'Apps', action: { nav: 'recents' } });
+    }
+  });
+
+  it('has Back in the bottom left in every app, or Hide keyboard while it is up', () => {
+    expect(SYSTEM_CELL).toBe('downLeft');
+    for (const profile of [null, WALK, ...PROFILES]) {
+      expect(gridFor(profile, false).downLeft).toMatchObject({ label: 'Back', action: { nav: 'back' } });
+      expect(gridFor(profile, true).downLeft).toMatchObject({ label: 'Hide keyboard', action: { nav: 'hideKeyboard' } });
+      // So no profile puts anything of its own there.
+      expect(profile?.grid?.[SYSTEM_CELL]).toBeUndefined();
+    }
+  });
+
+  it('a profile without actions has no grid of its own', () => {
     expect(hasGrid(WALK)).toBe(false);
     expect(hasGrid({ ...WALK, grid: {} })).toBe(false);
     expect(hasGrid({ ...WALK, grid: plus })).toBe(true);

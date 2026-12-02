@@ -8,7 +8,8 @@ import { fit, type Point, type Rect } from './geometry';
 import type { PhoneStatsReport } from './phoneStats';
 import { textChunks, type Region, type Size } from './protocol';
 
-export type PhoneNav = 'back' | 'home' | 'recents' | 'notifications';
+/** hideKeyboard: Back, but only while the phone's keyboard is up. */
+export type PhoneNav = 'back' | 'home' | 'recents' | 'notifications' | 'hideKeyboard';
 /** Send: the app's send button (else its editor action, else Enter). */
 export type PhoneKey = 'Enter' | 'Backspace' | 'Send';
 
@@ -81,7 +82,7 @@ export type FromPhone =
    * The phone's screen in pixels, the crop (0..1): the window of the app in front, named if known
    * (`app` for the status bar, `pkg` for picking its profile).
    */
-  | { type: 'screen'; width: number; height: number; region: PhoneRegion; app?: string; pkg?: string }
+  | { type: 'screen'; width: number; height: number; region: PhoneRegion; app?: string; pkg?: string; keyboard?: true }
   | { type: 'result'; of: 'typeText' | 'key' | 'switchApp'; ok: boolean }
   /** The app overview's row of apps, in order; empty when there's none (or the overview closed). */
   | { type: 'overviewApps'; apps: OverviewApp[] }
@@ -165,6 +166,8 @@ export function parsePhoneMessage(raw: string): FromPhone | null {
             ...(typeof data.app === 'string' && data.app.length > 0 ? { app: data.app.slice(0, 24) } : {}),
             // Its package, which picks the app profile; dropped if malformed.
             ...(packageOf(data.pkg) ? { pkg: packageOf(data.pkg)! } : {}),
+            // Its on-screen keyboard is up (an older companion never says).
+            ...(data.keyboard === true ? { keyboard: true as const } : {}),
           }
         : null;
     }

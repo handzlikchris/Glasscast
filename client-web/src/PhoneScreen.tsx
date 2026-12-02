@@ -16,8 +16,9 @@
 //   you pick). There, down goes to the row of apps under the cards (the cursor steps along it with
 //   left and right, a pinch opens the one under it) and up goes back to the cards.
 // - Back (middle-finger pinch) brings up the bar, Apps focused (so Back then a pinch opens the app
-//   overview from anywhere), or in an app with an action grid (apps/grid.ts: Claude) the grid:
-//   3×3 under the bar, focus in the centre, swipes move, a pinch presses, up off the top reaches
+//   overview from anywhere), once connected by way of the action grid (apps/grid.ts): 3×3 under the
+//   bar, the app's main action in the centre (Apps without a profile's), the phone's Back or Hide
+//   keyboard in the bottom left of every app; swipes move, a pinch presses, up off the top reaches
 //   the bar (down from there comes back), Back returns to the view. The bar: Apps · Back · Home · Notif · Type · ↕ · ✦ · Screen · ? · End (Screen:
 //   the phone's own screen lit or dark, only when the phone can switch it, through Shizuku)
 //   (↕: how far a scroll swipe goes, per app, 150/100/75/50/25 % of the first one; 75 to start;
@@ -34,7 +35,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { activeProfile, ownProfile, profileMark } from './apps';
 import { highlightStatus, mapMove, notFoundStatus, opensType, type Highlight } from './apps/highlight';
-import { GRID_CELLS, gridMove, gridStart, hasGrid, type GridCell } from './apps/grid';
+import { GRID_CELLS, gridFor, gridMove, gridStart, type GridCell } from './apps/grid';
 import { firstOnScreen } from './apps/match';
 import { loadProfileSwitches, saveProfileSwitches, withSwitch, type ProfileSwitches } from './apps/prefs';
 import { controlName, describeAction, type AppProfile, type ProfileAction } from './apps/profile';
@@ -203,6 +204,9 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
   const connectCodeShown = useRef(false);
   const [media, setMedia] = useState<RTCPeerConnectionState>('new');
   const [channelOpen, setChannelOpen] = useState(false);
+  const connected = media === 'connected' && channelOpen;
+  const connectedRef = useRef(connected);
+  connectedRef.current = connected;
   const [screen, setScreen] = useState<string | null>(null);
   const [path, setPath] = useState<'local' | 'remote' | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
@@ -236,6 +240,8 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
   /** The action grid's focused cell (while focus is 'grid'). */
   const [gridAt, setGridAt] = useState<GridCell>('centre');
   const gridRef = useRef<HTMLDivElement>(null);
+  /** The phone's on-screen keyboard is up: the grid's bottom left hides it instead of Back. */
+  const [keyboard, setKeyboard] = useState(false);
   const [focusHeld] = useState(focusHolder);
   /** The bar was reached from the grid (up off its top): down goes back there. */
   const barFromGrid = useRef(false);
@@ -304,6 +310,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
           setScreen(message.app ? `${message.app} ${w}×${h}` : `${w}×${h}`);
           appNameRef.current = message.app ?? '';
           setAppName(message.app ?? '');
+          setKeyboard(message.keyboard === true);
           const followed = message.pkg ?? '';
           if (followed !== pkgRef.current) {
             // Another app in front: its own profile (if any), and nothing highlighted.
@@ -434,7 +441,8 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
       return;
     }
     clearHighlight();
-    if (current === 'view' && hasGrid(profileRef.current)) openGrid();
+    // Without the phone there's nothing the grid could do: straight to the bar (End).
+    if (current === 'view' && connectedRef.current) openGrid();
     else setFocus(current === 'view' ? 'bar' : 'view');
   };
   const backRef = useRef(back);
@@ -533,7 +541,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
           buttons[(Math.max(0, at) + step + buttons.length) % buttons.length]?.focus();
         } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault();
-          setFocus(e.key === 'ArrowDown' && barFromGrid.current && hasGrid(profileRef.current) ? 'grid' : 'view');
+          setFocus(e.key === 'ArrowDown' && barFromGrid.current && connectedRef.current ? 'grid' : 'view');
         }
       } else if (current === 'grid') {
         const swipe = swipeOf(e.key);
@@ -801,18 +809,15 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
   };
 
   // ---- the action grid ----
+  const grid = gridFor(active.profile, keyboard);
   const openGrid = () => {
-    const grid = profileRef.current?.grid;
-    const start = grid && gridStart(grid);
-    if (!grid || !start) return;
+    const start = gridStart(grid)!;
     setGridAt(start);
     setFocus('grid');
-    setLastInput(`${profileRef.current!.name}: ${grid[start]!.label} · swipe to move, pinch presses, up: the bar, Back: the view`);
+    setLastInput(`${profileRef.current?.name ?? (appNameRef.current || 'phone')}: ${grid[start]!.label} · swipe to move, pinch presses, up: the bar, Back: the view`);
   };
 
   const gridSwipe = (swipe: Swipe) => {
-    const grid = profileRef.current?.grid;
-    if (!grid) return;
     const to = gridMove(grid, gridAt, swipe);
     if (to === 'bar') {
       setFocus('bar');
@@ -827,11 +832,12 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
 
   /** A pinch on a cell: back to the view, and the action runs there (the phone's answer needs the view). */
   const pressCell = (cell: GridCell) => {
-    const entry = profileRef.current?.grid?.[cell];
+    const entry = grid[cell];
     if (!entry || focusRef.current !== 'grid') return;
     focusRef.current = 'view';
     setFocus('view');
-    runProfileAction(entry.action);
+    if ('nav' in entry.action) nav(entry.action.nav);
+    else runProfileAction(entry.action);
   };
 
   // ---- app profiles ----
@@ -926,12 +932,8 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
   useEffect(() => {
     swipes.current.setWaitFor(phoneDoubles(profile));
     clearHighlight();
-    // Another app (or ✦) while the grid is up: its actions may not exist any more.
-    if (focusRef.current === 'grid') {
-      const start = profile?.grid ? gridStart(profile.grid) : null;
-      if (start) setGridAt(start);
-      else setFocus('view');
-    }
+    // Another app (or ✦) while the grid is up: the cell may not exist any more.
+    if (focusRef.current === 'grid') setGridAt(gridStart(grid)!);
     if (profile) setLastInput(`${profile.name}: ${profile.hint} · ✦ turns it off`);
   }, [profile]);
 
@@ -980,7 +982,6 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
     onLeaveRef.current();
   };
 
-  const connected = media === 'connected' && channelOpen;
 
   return (
     <div className={`stage look-lifted phone-stage${focus === 'grid' ? ' grid-open' : ''}`}>
@@ -1037,10 +1038,10 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
         </button>
       </div>
 
-      {focus === 'grid' && active.profile?.grid && (
-        <div ref={gridRef} className="action-grid" aria-label={`${active.profile.name} actions`}>
+      {focus === 'grid' && (
+        <div ref={gridRef} className="action-grid" aria-label="Actions">
           {GRID_CELLS.map((cell) => {
-            const entry = active.profile!.grid![cell];
+            const entry = grid[cell];
             return entry ? (
               <button
                 key={cell}
