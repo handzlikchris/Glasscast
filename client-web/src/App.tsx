@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isDeviceRemembered } from './connection';
 import { loadFeatures, type Features } from './features';
 import { forgetPairing, loadPairing } from './phoneTrust';
@@ -6,7 +6,6 @@ import { PairingScreen } from './PairingScreen';
 import { PhoneScreen } from './PhoneScreen';
 import { usePinchPressesFocused } from './pinchPress';
 import type { SessionTarget } from './protocol';
-import { SensorProbe } from './SensorProbe';
 import { SessionScreen } from './SessionScreen';
 import { loadTarget, saveTarget } from './target';
 
@@ -15,28 +14,29 @@ const CHOOSE_GUARD_MS = 400;
 
 type Phase =
   | { kind: 'choose' }
-  /** A diagnostic: what the page gets from sensors and pinches (SensorProbe.tsx). */
-  | { kind: 'sensors' }
   | { kind: 'pairing'; target: SessionTarget; attempt: number }
   | { kind: 'session'; target: SessionTarget; attempt: number; pairAgain?: boolean }
   /** `retry`: a phone session that lost its connection reconnects by itself (AutoReconnect). */
   | { kind: 'ended'; target: SessionTarget; reason: string; retry?: boolean };
 
 export function App() {
-  // First the choice: this PC, or the phone through its companion app. The last one is focused,
-  // so it's a single pinch after a restart.
+  // A server without a PC (the hosted relay) goes straight to the phone when the page loads (user,
+  // 2026-12-02); this screen is then only where End leads. The PC's own server asks: PC, or the phone
+  // through its companion app, the last one focused, so it's a single pinch after a restart.
   const [phase, setPhase] = useState<Phase>({ kind: 'choose' });
   /** Automatic reconnects in a row without a session that lasted (AutoReconnect). */
   const autoRetries = useRef(0);
   // A hosted relay offers the phone only; until the server says, no choice is shown.
   const [features, setFeatures] = useState<Features | null>(null);
   useEffect(() => {
-    void loadFeatures().then(setFeatures);
+    void loadFeatures().then((found) => {
+      setFeatures(found);
+      if (!found.pc) setPhase({ kind: 'session', target: 'phone', attempt: Date.now() });
+    });
   }, []);
   // The pinch that pressed End also sends a click a moment later; it must not choose for you.
   const leftAt = useRef(-Infinity);
-  // (Not in the sensor probe: its pinches are what it measures.)
-  usePinchPressesFocused(phase.kind !== 'session' && phase.kind !== 'sensors');
+  usePinchPressesFocused(phase.kind !== 'session');
 
   // PC: remembered glasses (approved in the last 24 h) skip pairing, which is approved on the PC.
   // Phone: straight in; the phone pairs the glasses itself (Approve on the phone) when needed.
@@ -49,8 +49,6 @@ export function App() {
         : { kind: 'pairing', target, attempt: Date.now() },
     );
   };
-
-  const leaveProbe = useCallback(() => setPhase({ kind: 'choose' }), []);
 
   switch (phase.kind) {
     case 'choose': {
@@ -78,9 +76,6 @@ export function App() {
                 Phone
               </button>
             )}
-            <button type="button" onClick={() => setPhase({ kind: 'sensors' })}>
-              Sensors
-            </button>
           </div>
           <p>
             {features.pc
@@ -91,9 +86,6 @@ export function App() {
         </main>
       );
     }
-
-    case 'sensors':
-      return <SensorProbe onLeave={leaveProbe} />;
 
     case 'pairing':
       return (

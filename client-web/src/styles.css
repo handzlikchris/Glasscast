@@ -427,58 +427,6 @@ nav.toolbar.top {
   font-weight: 600;
 }
 
-/* ---------- Sensors (a diagnostic: SensorProbe.tsx) ---------- */
-
-.probe {
-  height: 100%;
-  overflow: hidden;
-  padding: 16px 18px;
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  font-size: 15px;
-  line-height: 1.35;
-}
-
-.probe h2 {
-  margin: 0;
-  font-size: 20px;
-}
-
-.probe-hint {
-  margin: 0;
-  color: var(--muted);
-}
-
-.probe-last {
-  color: var(--accent);
-  font-size: 17px;
-}
-
-.probe-wrist {
-  color: var(--focus);
-  font-size: 17px;
-}
-
-/* Where Aim would put the cursor. */
-.probe-dot {
-  position: fixed;
-  left: 285px;
-  top: 285px;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  color: #000;
-  background: var(--accent);
-}
-
-.probe-row {
-  overflow-wrap: anywhere;
-}
-
 /* An app's action grid (apps/grid.ts): 3×3 under the bar, over the phone's video dimmed so its
    state still shows. Bright on dark (the display is additive); an empty cell is just black. */
 .phone-stage.grid-open video {
