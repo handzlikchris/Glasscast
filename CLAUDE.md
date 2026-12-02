@@ -107,7 +107,7 @@ client-web/             glasses client (600×600)
 tests/                  xUnit: unit + WebSocket integration (TestServerHost) + real H.264 encoder
 android-companion/      phone companion app (Kotlin, no AndroidX, libwebrtc + OkHttp); see its README
 tools/e2e-harness/      DEV-ONLY host (auto-approves pairing, records input and app switches) +
-                        browser/drive.mjs (headless Chrome, 52 checks)
+                        browser/drive.mjs (headless Chrome, 53 checks)
 deploy/                 Caddyfile, firewall.ps1; Caddyfile.relay + relay/ (start scripts, systemd unit)
 scripts/run.ps1         builds client if needed, runs server (-Dev, -Lan)
 scripts/publish-relay.ps1  publishes the relay server with the page (self-contained)
@@ -525,7 +525,7 @@ or a commit message: the repo is going public. Tracked files use `glasses.exampl
   `.focus()` (the app tries a click inside the user's gesture; unconfirmed whether that counts).
 - **Caching:** Restart in the web app menu reloads from HTTP cache. The server sends
   `Cache-Control: no-cache` for the page and `immutable` for hashed `/assets` (`ClientCaching`);
-  verified: Restart picks up new builds. The pairing screen shows `Build <commit> · <time>`.
+  verified: Restart picks up new builds. On a relay so does the next phone session (`newBuild.ts`). The pairing screen shows `Build <commit> · <time>`.
 - Docs: https://wearables.developer.meta.com/docs/develop/webapps and
   https://github.com/facebook/meta-wearables-webapp
 
