@@ -575,8 +575,9 @@ or a commit message: the repo is going public. Tracked files use `glasses.exampl
   the task". `square-screen-keyboard.md` (2026-09-29, idea): a smaller keyboard on the phone's square screen
   (switch keyboards with Square/Reset, or an invisible keyboard in the companion).
   `phone-screen-off.md` (2026-12-01): the phone's panel dark during a session without locking;
-  built as the Shizuku prototype the same day. `app-action-grid.md` (2026-12-01, idea): a grid of
-  each app's actions opened with Back, Claude first.
+  built as the Shizuku prototype the same day. `app-action-grid.md` (2026-12-01): a grid of
+  each app's actions opened with Back, Claude first; built on branch `app-action-grid`, two of
+  Claude's cells left to add.
   `phone-direct-dat.md` (2026-09-29): a native DAT glasses app instead of the web app was
   **looked at and not pursued** (no live video in DAT Display; the companion already is the
   native app); lists extras for later (mic dictation, cards, buttons, camera). `companion-sensor-bridge.md` (phone companion app relaying the glasses' camera and
