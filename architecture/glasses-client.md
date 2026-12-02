@@ -80,7 +80,7 @@ them, 14 px of travel (`tapThreshold`, was 10) from where the hand then was star
 | Pinch on the view | PC session (Pointer mode) | Phone session |
 | --- | --- | --- |
 | pinch | click (after 0.35 s, in case a second follows) | tap (after 0.35 s, likewise) |
-| pinch and move | moves the cursor, nothing pressed | moves the cursor, nothing touched |
+| pinch and point the forearm (the wristband, below) | moves the cursor, nothing pressed | moves the cursor, nothing touched |
 | two quick pinches | double-click | double tap (`doubleTap`: two taps 150 ms apart on the phone) |
 | **pinch, then pinch and move** (tap-and-a-half) | drag with the left button held (select text, move a window): `mouseButton` down, moves, up; no click for the first pinch | a finger down at the cursor that follows the drag (`touch` down / move / up); no first tap |
 | pinch, then pinch and hold still 0.4 s | the button goes down there; let go to release (a held click) | a finger down there: Android's long press |
@@ -94,18 +94,16 @@ them, 14 px of travel (`tapThreshold`, was 10) from where the hand then was star
 - Nothing stays pressed by accident: the PC releases a held button on a mode change or when the
   session ends; the phone lifts a held finger when the session ends.
 
-## Moving the cursor with the wristband (2026-12-02, trying it out)
+## Moving the cursor with the wristband (2026-12-02)
 
-**Arm / Aim** on both bars (kept in localStorage, `glasses.pointBy`, default Arm) says what
-moves the cursor in a pinch:
+In a pinch the cursor goes where the forearm points, like a laser pointer held at the elbow. The
+user tried it against the glasses' own pinch-drag (moving the whole arm) and kept only this one;
+that drag still moves the cursor in a pinch the band says nothing in (not worn, no permission, a
+laptop). Turning the forearm like a key for left/right was tried too and dropped: it moves nothing.
 
-| Style | Left / right | Up / down |
-| --- | --- | --- |
-| Arm | the glasses' own pinch-drag (moving the hand) | the same |
-| Aim | where the forearm points | where the forearm points |
-
-A third style, **Twist** (turning the forearm like a key for left/right), was tried on the device
-the same day and dropped: turning shouldn't move the cursor sideways (user). Aim ignores it.
+**Aim1 to Aim4** on both bars (localStorage `glasses.aimLevel`, default 1): how far the cursor goes,
+`AIM_PX_PER_DEG` 20 / 25 / 31 / 39 view pixels per degree, so 15 / 12 / 10 / 8 degrees from the middle
+to an edge. It began at 16, which was too much movement; four levels so the user can pick one.
 
 - **The sensor:** the Neural Band is a `RelativeOrientationSensor` with `sensorId: 'emg-wrist'`
   ([Meta's page](https://wearables.developer.meta.com/docs/develop/webapps/build/wrist/)).
@@ -116,11 +114,11 @@ the same day and dropped: turning shouldn't move the cursor sideways (user). Aim
   cursor right), so `wristTurn` flips it. Meta's runtime mirrors the frame for one of the wrists: with the
   band on the other wrist it may be the wrong way round again.
 - **What it can't see:** the band is on the forearm, so bending the hand at the wrist joint moves
-  nothing. Hence Aim rather than "hand up, hand down".
+  nothing.
 - **Every pinch takes its own reference** (the heading drifts), so any starting pose works and
   turning back brings the cursor back. `wrist.ts`: `wristTurn` (degrees right, down, twist since
-  the reference), `WristDrag` (one pinch: nothing in the 0.2 s grace, a 1° dead zone,
-  `AIM_PX_PER_DEG` 16; a jump over 45° between readings is the band's frame settling, not you).
+  the reference), `WristDrag` (one pinch: nothing in the 0.2 s grace, a 1° dead zone;
+  a jump over 45° between readings is the band's frame settling, not you).
 - **Lag** (user, 2026-12-02: it felt behind). The cursor is drawn on the glasses, no round trip; the
   lag was the first smoothing filter (60-130 ms in a simulation) plus the band's radio. Now the
   filter lets go sooner as the wrist speeds up, and `WristDrag.offsetAt` draws the cursor on every
@@ -131,11 +129,11 @@ the same day and dropped: turning shouldn't move the cursor sideways (user). Aim
   trails: what it drags is the phone's video.
 - `useWristPointer.ts` feeds those positions to the same `GestureTracker` instead of the pointer
   events', so taps, holds and tap-and-a-half are unchanged. A pinch without a reading from the band
-  is moved by the arm as before, and the readout says so.
-- `wristSensor.ts` holds one sensor while Aim is on and the page shows: the band streams
-  outside pinches only then, at a cost to its battery. Arm or a hidden page stops it.
-- **Sensors** on the first screen shows the band's degrees live, with a dot moved as Aim moves the
-  cursor; a pinch centres it.
+  is moved by the glasses' own drag, and the readout says so.
+- `wristSensor.ts` holds one sensor during a session while the page shows: the band streams
+  outside pinches only then, at a cost to its battery. Ending the session or a hidden page stops it.
+- **Sensors** on the first screen shows the band's degrees live, with a dot moved as the
+  cursor would be; a pinch centres it.
 
 ## Swipes (interface decision, 2026-09-27)
 

@@ -6,10 +6,9 @@
 // reference and only the change since then moves the cursor: any starting pose works.
 //
 // The band sits on the forearm, so it sees where the forearm points and how it twists, not the
-// hand bending at the wrist joint. Two styles:
-//   aim    the forearm as a laser pointer: left/right and up/down; turning it over moves nothing
-//   arm    the glasses' own pinch-drag, as before (and whenever the band says nothing)
-// (A third, turning the forearm for left/right, was tried on the device and dropped, 2026-12-02.)
+// hand bending at the wrist joint. The forearm is a laser pointer (Aim): left/right and up/down,
+// and turning it over moves nothing. (Turning it for left/right was tried on the device and dropped.)
+// When the band says nothing, the glasses' own pinch-drag moves the cursor, as it used to.
 //
 // This file is the pure part (tested); useWristPointer.ts connects it to the sensor and a screen.
 
@@ -17,35 +16,37 @@ export type Vec3 = [number, number, number];
 /** A unit quaternion in the W3C order, [x, y, z, w]. */
 export type Quat = [number, number, number, number];
 
-export const POINT_STYLES = ['arm', 'aim'] as const;
-export type PointStyle = (typeof POINT_STYLES)[number];
-export const POINT_LABEL: Record<PointStyle, string> = { arm: 'Arm', aim: 'Aim' };
-export const POINT_SAYS: Record<PointStyle, string> = {
-  arm: 'pinch and move your hand',
-  aim: 'pinch and point your forearm',
-};
+/**
+ * View pixels per degree of forearm, for Aim1 to Aim4 on the bar: each a quarter more than the one
+ * before, the first a quarter more than the 16 it began with (user, 2026-12-02: too much movement to
+ * reach an edge). The view is 600 px, so from the middle to an edge: 15, 12, 10 and 8 degrees.
+ */
+export const AIM_PX_PER_DEG = [20, 25, 31, 39] as const;
+export const DEFAULT_AIM_LEVEL = 1;
 
-const STORAGE_KEY = 'glasses.pointBy';
+const STORAGE_KEY = 'glasses.aimLevel';
 
-export function nextPointStyle(style: PointStyle): PointStyle {
-  return POINT_STYLES[(POINT_STYLES.indexOf(style) + 1) % POINT_STYLES.length];
+/** The next level up, from the last back to 1. */
+export function nextAimLevel(level: number): number {
+  return (level % AIM_PX_PER_DEG.length) + 1;
 }
 
-export function parsePointStyle(stored: string | null): PointStyle {
-  return POINT_STYLES.find((s) => s === stored) ?? 'arm';
+export function parseAimLevel(stored: string | null): number {
+  const level = Number(stored);
+  return Number.isInteger(level) && level >= 1 && level <= AIM_PX_PER_DEG.length ? level : DEFAULT_AIM_LEVEL;
 }
 
-export function loadPointStyle(): PointStyle {
+export function loadAimLevel(): number {
   try {
-    return parsePointStyle(localStorage.getItem(STORAGE_KEY));
+    return parseAimLevel(localStorage.getItem(STORAGE_KEY));
   } catch {
-    return 'arm';
+    return DEFAULT_AIM_LEVEL;
   }
 }
 
-export function savePointStyle(style: PointStyle): void {
+export function saveAimLevel(level: number): void {
   try {
-    localStorage.setItem(STORAGE_KEY, style);
+    localStorage.setItem(STORAGE_KEY, String(level));
   } catch {
     // No storage: it just won't be remembered.
   }
@@ -122,8 +123,6 @@ export function wristTurn(reference: Quat, now: Quat): WristTurn {
 
 // ---- one pinch ----
 
-/** View pixels per degree. The view is 600 px: about ±19° from edge to edge. */
-export const AIM_PX_PER_DEG = 16;
 /** Degrees the wrist may wander in a pinch before it counts as moving: holding still must stay possible. */
 export const STILL_DEG = 1;
 /** More than this between two readings is the band's frame settling (it mirrors for the wrist), not you. */
@@ -174,6 +173,7 @@ export class WristDrag {
   constructor(
     private readonly startedAt: number,
     private readonly graceMs: number,
+    private readonly pxPerDeg: number,
   ) {}
 
   /** The band has spoken during this pinch. */
@@ -219,13 +219,13 @@ export class WristDrag {
     const sure = speed ** 2 / (speed ** 2 + PREDICT_FROM_DEG_S ** 2);
     const since = Math.min(COAST_MS, Math.max(0, time - this.lastTime));
     const on = (axis: 'x' | 'y') =>
-      this.base[axis] + (this.turned[axis] + (sure * this.speed[axis] * (since + LEAD_MS + this.lag[axis])) / 1000) * AIM_PX_PER_DEG;
+      this.base[axis] + (this.turned[axis] + (sure * this.speed[axis] * (since + LEAD_MS + this.lag[axis])) / 1000) * this.pxPerDeg;
     return { x: on('x'), y: on('y') };
   }
 
   private restart(q: Quat, time: number): void {
     // Whatever was turned so far stays; the next degrees count from here.
-    this.base = { x: this.base.x + this.turned.x * AIM_PX_PER_DEG, y: this.base.y + this.turned.y * AIM_PX_PER_DEG };
+    this.base = { x: this.base.x + this.turned.x * this.pxPerDeg, y: this.base.y + this.turned.y * this.pxPerDeg };
     this.reference = q;
     this.lastTime = time;
     this.turned = { x: 0, y: 0 };

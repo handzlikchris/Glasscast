@@ -1,11 +1,11 @@
 // Lets the wristband move a pinch (wrist.ts), for the PC and the phone screen alike. The screens'
-// GestureTracker only sees positions: with Aim on, they come from the band from its first
-// reading in the pinch, and the glasses' own pinch-drag is ignored. A pinch the band says nothing
-// in works as before (Arm), so the cursor always moves.
+// GestureTracker only sees positions: they come from the band from its first reading in the pinch,
+// and the glasses' own pinch-drag is ignored. A pinch the band says nothing in (not worn, no
+// permission, a laptop) is moved by that drag, so the cursor always moves.
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_GESTURES } from './gestures';
 import type { Point } from './geometry';
-import { POINT_LABEL, POINT_SAYS, WristDrag, loadPointStyle, nextPointStyle, savePointStyle, type PointStyle } from './wrist';
+import { AIM_PX_PER_DEG, WristDrag, loadAimLevel, nextAimLevel, saveAimLevel } from './wrist';
 import { WRIST_STATE_SAYS, WristSensor } from './wristSensor';
 
 interface Press {
@@ -20,8 +20,9 @@ interface Press {
 }
 
 export interface WristPointer {
-  style: PointStyle;
-  /** The bar button: Arm or Aim. */
+  /** How far the cursor goes per degree: 1 to 4. */
+  level: number;
+  /** The bar button: the next level. */
   cycle(): void;
   down(id: number, at: Point, time: number): void;
   /** A pointer event's position during the press: the band's, or the same one if it has none. */
@@ -32,19 +33,17 @@ export interface WristPointer {
 }
 
 export function useWristPointer(move: (id: number, at: Point, time: number) => void, say: (text: string) => void): WristPointer {
-  const [style, setStyle] = useState<PointStyle>(loadPointStyle);
-  const styleRef = useRef(style);
-  styleRef.current = style;
+  const [level, setLevel] = useState(loadAimLevel);
+  const levelRef = useRef(level);
+  levelRef.current = level;
   const press = useRef<Press | null>(null);
   const moveRef = useRef(move);
   moveRef.current = move;
   const sayRef = useRef(say);
   sayRef.current = say;
 
-  // The band streams while Aim is on and the page shows; not otherwise (its battery).
-  const on = style !== 'arm';
+  // The band streams during a session while the page shows; not otherwise (its battery).
   useEffect(() => {
-    if (!on) return;
     const sensor = new WristSensor(
       (q, time) => {
         const p = press.current;
@@ -54,7 +53,7 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
       },
       (state) => {
         // "Looking" and "waiting" pass in a moment and would hide what the button just said.
-        if (state !== 'finding' && state !== 'starting') sayRef.current(`${POINT_LABEL[styleRef.current]}: ${WRIST_STATE_SAYS[state]}`);
+        if (state !== 'finding' && state !== 'starting') sayRef.current(`aim: ${WRIST_STATE_SAYS[state]}`);
       },
     );
     // Moved on every display frame, between readings too (WristDrag predicts): readings come unevenly.
@@ -77,19 +76,19 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
       cancelAnimationFrame(frame);
       sensor.stop();
     };
-  }, [on]);
+  }, []);
 
   return {
-    style,
+    level,
     cycle() {
-      const next = nextPointStyle(styleRef.current);
-      setStyle(next);
-      savePointStyle(next);
-      sayRef.current(`${POINT_LABEL[next]}: ${POINT_SAYS[next]}`);
+      const next = nextAimLevel(levelRef.current);
+      setLevel(next);
+      saveAimLevel(next);
+      sayRef.current(`aim sensitivity ${next} of ${AIM_PX_PER_DEG.length}`);
     },
     down(id, at, time) {
-      if (press.current || styleRef.current === 'arm') return;
-      const drag = new WristDrag(time, DEFAULT_GESTURES.tapGraceMs ?? 0);
+      if (press.current) return;
+      const drag = new WristDrag(time, DEFAULT_GESTURES.tapGraceMs ?? 0, AIM_PX_PER_DEG[levelRef.current - 1]);
       press.current = { id, startedAt: time, base: at, drag, shown: null, readings: 0 };
     },
     at(id, at) {
@@ -112,7 +111,7 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
       // A tap may end before the band speaks; a drag without it deserves a word.
       const held = time - p.startedAt;
       if (held > 500) {
-        sayRef.current(p.drag.heard ? `aim: ${Math.round((p.readings / held) * 1000)} readings/s` : 'no wristband reading: moved by arm');
+        sayRef.current(p.drag.heard ? `aim: ${Math.round((p.readings / held) * 1000)} readings/s` : 'no wristband reading: moved by hand');
       }
     },
   };

@@ -3,8 +3,8 @@ import {
   AIM_PX_PER_DEG,
   WristDrag,
   multiply,
-  nextPointStyle,
-  parsePointStyle,
+  nextAimLevel,
+  parseAimLevel,
   toW3C,
   wristTurn,
   type Quat,
@@ -78,6 +78,7 @@ describe('wristTurn', () => {
 });
 
 describe('WristDrag', () => {
+  const PX = 16;
   /** Readings every 16 ms after the grace, turning evenly to `deg`, then held there for a second. */
   const play = (drag: WristDrag, pose: (deg: number) => Quat, deg: number) => {
     let t = 300;
@@ -86,15 +87,15 @@ describe('WristDrag', () => {
     return drag.offsetAt(t);
   };
   const started = () => {
-    const drag = new WristDrag(0, 200);
+    const drag = new WristDrag(0, 200, PX);
     drag.reading(LEVEL, 10);
     return drag;
   };
 
   it('moves by the angle turned since the pinch, less the dead zone', () => {
     const { x, y } = play(started(), right, 10);
-    expect(x).toBeGreaterThan(8 * AIM_PX_PER_DEG);
-    expect(x).toBeLessThan(9.1 * AIM_PX_PER_DEG);
+    expect(x).toBeGreaterThan(8 * PX);
+    expect(x).toBeLessThan(9.1 * PX);
     expect(y).toBeCloseTo(0);
   });
 
@@ -107,7 +108,7 @@ describe('WristDrag', () => {
   it('turning back brings the cursor back', () => {
     const drag = started();
     play(drag, right, 10);
-    expect(Math.abs(play(drag, (d) => right(10 - d), 9).x)).toBeLessThan(0.5 * AIM_PX_PER_DEG);
+    expect(Math.abs(play(drag, (d) => right(10 - d), 9).x)).toBeLessThan(0.5 * PX);
   });
 
   it('ignores the jerk of the pinch itself and small wobbles', () => {
@@ -134,10 +135,10 @@ describe('WristDrag', () => {
     const last = t - 16;
     // Moving began once past the dead zone (the first reading beyond 1 degree).
     const began = 300 + 16 * Math.ceil(1 / DEG_PER_MS / 16);
-    const real = (at: number) => (at - began) * DEG_PER_MS * AIM_PX_PER_DEG;
+    const real = (at: number) => (at - began) * DEG_PER_MS * PX;
     const ahead = drag.offsetAt(last).x - real(last);
     expect(ahead).toBeGreaterThan(0);
-    expect(ahead).toBeLessThan(30 * DEG_PER_MS * AIM_PX_PER_DEG);
+    expect(ahead).toBeLessThan(30 * DEG_PER_MS * PX);
     expect(drag.offsetAt(last + 16).x).toBeGreaterThan(drag.offsetAt(last).x);
     expect(drag.offsetAt(last + 1000).x).toBe(drag.offsetAt(last + 50).x);
   });
@@ -147,23 +148,36 @@ describe('WristDrag', () => {
     play(drag, right, 10);
     const before = drag.offsetAt(2000).x;
     for (const d of [10.1, 10.2, 10.3]) drag.reading(right(d), 2000);
-    expect(Math.abs(drag.offsetAt(2000).x - before)).toBeLessThan(AIM_PX_PER_DEG);
+    expect(Math.abs(drag.offsetAt(2000).x - before)).toBeLessThan(PX);
   });
 
   it('says whether the band has spoken', () => {
-    const drag = new WristDrag(0, 200);
+    const drag = new WristDrag(0, 200, PX);
     expect(drag.heard).toBe(false);
     drag.reading(LEVEL, 5);
     expect(drag.heard).toBe(true);
   });
 });
 
-describe('the pointing style', () => {
-  it('cycles, and falls back to arm', () => {
-    expect(nextPointStyle('arm')).toBe('aim');
-    expect(nextPointStyle('aim')).toBe('arm');
-    expect(parsePointStyle('aim')).toBe('aim');
-    expect(parsePointStyle('twist')).toBe('arm');
-    expect(parsePointStyle(null)).toBe('arm');
+describe('the aim level', () => {
+  it('each step is about a quarter more, and after the last comes the first', () => {
+    for (let i = 1; i < AIM_PX_PER_DEG.length; i++) {
+      expect(AIM_PX_PER_DEG[i] / AIM_PX_PER_DEG[i - 1]).toBeCloseTo(1.25, 1);
+    }
+    expect([1, 2, 3, 4].map(nextAimLevel)).toEqual([2, 3, 4, 1]);
+  });
+
+  it('moves the cursor further for the same turn', () => {
+    const at = (pxPerDeg: number) => {
+      const drag = new WristDrag(0, 200, pxPerDeg);
+      for (let time = 10; time < 2000; time += 16) drag.reading(right(Math.min(10, Math.max(0, time - 300) / 40)), time);
+      return drag.offsetAt(2000).x;
+    };
+    expect(at(AIM_PX_PER_DEG[3]) / at(AIM_PX_PER_DEG[0])).toBeCloseTo(AIM_PX_PER_DEG[3] / AIM_PX_PER_DEG[0]);
+  });
+
+  it('falls back to the default for anything that is not a level', () => {
+    expect(parseAimLevel('3')).toBe(3);
+    for (const bad of [null, '', '0', '5', '2.5', 'aim']) expect(parseAimLevel(bad)).toBe(1);
   });
 });

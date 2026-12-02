@@ -71,7 +71,6 @@ import {
 } from './scrollPrefs';
 import { PHONE_KEYS, TypePanel } from './TypePanel';
 import { useWristPointer } from './useWristPointer';
-import { POINT_LABEL } from './wrist';
 import { PHONE_DOUBLES, SwipeReader, phoneDoubles, phoneSwipeAction, swipeOf, waitingHint, type Swipe, type SwipeGesture } from './swipes';
 
 interface Props {
@@ -712,7 +711,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
     ];
   };
 
-  // Aim: the wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
+  // The wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
   const wrist = useWristPointer((id, at, time) => {
     if (focusRef.current === 'view') tracker.current.move(id, at.x, at.y, time).forEach(handleGestureRef.current);
   }, setLastInput);
@@ -1015,8 +1014,8 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
         <button type="button" onClick={cycleScrollLevel} title="Scroll strength for this app">
           ↕{phoneLevelFor(scrollLevels, appName)}
         </button>
-        <button type="button" data-point={wrist.style} onClick={wrist.cycle} title="What moves the cursor in a pinch: your arm, or the wristband">
-          {POINT_LABEL[wrist.style]}
+        <button type="button" data-aim={wrist.level} onClick={wrist.cycle} title="How far the cursor goes when you point your forearm">
+          Aim{wrist.level}
         </button>
         {pkg && (
           <button type="button" aria-pressed={active.on} onClick={toggleProfile} title="This app's profile on or off">

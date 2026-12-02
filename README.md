@@ -185,7 +185,7 @@ The same habits on both targets. **?** on the glasses' bar shows them during a s
 
 | Neural Band | Phone | PC |
 | --- | --- | --- |
-| Pinch and move | Move the cursor | Move the cursor |
+| Pinch, hold and point your forearm | Move the cursor | Move the cursor |
 | Pinch | Tap | Click |
 | Two quick pinches | Double tap | Double-click |
 | Pinch, then pinch and move | Drag a finger (select, move, draw) | Drag with the button held |
@@ -211,6 +211,7 @@ phone's screen. On the bar, swipe left / right to move between buttons and pinch
 | **Notif** | The notification shade |
 | **Type** | A text box for the glasses' voice or handwriting composer: **Send text**, then **Send** (or **swipe right twice**) |
 | **↕** | How far one scroll swipe goes, remembered per app |
+| **Aim1** to **Aim4** | How far the cursor goes when you point your forearm |
 | **?** | The gestures and shortcuts, on the glasses |
 | **End** | Ends the session and goes back to Glasscast's start screen |
 

@@ -203,7 +203,7 @@ glasses/phone ──HTTPS+WSS──► router :443 ──► Caddy :8443 ──�
 
 ## Glasses controls (as tuned on the device)
 
-The mode bar: **Region · Pointer · Type · 1 · 2 … · Pan · Arm · ↕n · ☀n · ♪ · Look · Stats · ? · End** (one
+The mode bar: **Region · Pointer · Type · 1 · 2 … · Pan · Aimn · ↕n · ☀n · ♪ · Look · Stats · ? · End** (one
 row; with two app buttons it has a little room to spare, and the e2e drive checks it fits). **End**
 goes back to the PC/Phone first screen (so does End in a phone session), never the ended screen.
 **?** (on the phone's bar too) shows the session's gestures and shortcuts under the bar; a second
@@ -239,10 +239,10 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   go to release (held still: press and release in place, a long press on the phone). PC:
   `mouseButton` message, released by the PC itself on mode change or session end. (The
   pinch-then-hold → controls gesture and a short-lived "hold still, then move" drag are gone.)
-- **Arm / Aim** (both bars, 2026-12-02, branch `wrist-pointer`, being tried): what moves the
-  cursor in a pinch. Arm = the glasses' pinch-drag; Aim = where the forearm points (turning it
-  over moves nothing; a Twist style was dropped). From the Neural Band's own sensor (`emg-wrist`), counted
-  from where the wrist was when the pinch began (`architecture/glasses-client.md`).
+- **Pinch and point** (2026-12-02): in a pinch the cursor goes where the forearm points, from the
+  Neural Band's own sensor (`emg-wrist`), counted from where it was when the pinch began. The glasses'
+  own pinch-drag moves it only when the band is silent. **Aim1-Aim4** on both bars: how far it goes
+  (`architecture/glasses-client.md`, "Moving the cursor with the wristband").
 - **Pointer mode (default).** Pinch-drag moves the cursor; pinch clicks (waits 350 ms for a second
   pinch → double-click). Swipes: **up/down scroll** 3 notches (default), the doubles above
   (next app: 1 → 2 → … → 1). The view is **locked** by default: the cursor goes up to
@@ -366,7 +366,7 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   session on the PC (tray or Ctrl+Alt+Shift+X) does **not** (user's choice, 2026-09-27): the
   glasses' Reconnect resumes without a new approval. Still one session at a time: a resume only takes over a session of the **same**
   device (closed as `replaced`), never anyone else's, and never while a pairing is pending.
-- The client stores only the brightness level, scroll strengths per app name (PC and phone apart), the phone app profiles switched from their default with ✦ (`glasses.appProfiles`, by package), the ♪ setting, the pointing style (`glasses.pointBy`), the last target (PC/Phone), the device token (`connection.ts`), the phone pairing `{id, key}` (`phoneTrust.ts`) and the phone's id on the server (`phoneRoute.ts`, not a secret) (localStorage;
+- The client stores only the brightness level, scroll strengths per app name (PC and phone apart), the phone app profiles switched from their default with ✦ (`glasses.appProfiles`, by package), the ♪ setting, the aim sensitivity (`glasses.aimLevel`), the last target (PC/Phone), the device token (`connection.ts`), the phone pairing `{id, key}` (`phoneTrust.ts`) and the phone's id on the server (`phoneRoute.ts`, not a secret) (localStorage;
   never in React state, URLs or logs). Reconnecting is a user choice (Reconnect button), except a
   phone session that had connected and lost its connection (the glasses' display off, mostly):
   it reconnects by itself once the page is visible again, at most 3 times in a row (user,

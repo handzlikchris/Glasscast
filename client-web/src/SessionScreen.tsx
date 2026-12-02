@@ -59,7 +59,6 @@ import { VideoReceiver, watchFrames } from './rtc';
 import { PC_KEYS, TypePanel } from './TypePanel';
 import { ShortcutsPanel } from './ShortcutsPanel';
 import { useWristPointer } from './useWristPointer';
-import { POINT_LABEL } from './wrist';
 
 /** View pixels of cursor travel per pixel of pinch-drag. Tune on the device. */
 const POINTER_GAIN = 1.0;
@@ -989,7 +988,7 @@ export function SessionScreen({ onEnded, onLeave }: Props) {
     buttonDown.current = false;
   };
 
-  // Aim: the wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
+  // The wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
   const wrist = useWristPointer((id, at, time) => {
     // Its positions have no display edge to be pinned against (see edgeScrollStep).
     lastPointer.current = null;
@@ -1098,8 +1097,8 @@ export function SessionScreen({ onEnded, onLeave }: Props) {
         <button type="button" data-toggle="pan" aria-pressed={panSwipes} onClick={togglePanSwipes} title="Swipes and pushing past an edge pan the view">
           Pan
         </button>
-        <button type="button" data-point={wrist.style} onClick={wrist.cycle} title="What moves the cursor in a pinch: your arm, or the wristband">
-          {POINT_LABEL[wrist.style]}
+        <button type="button" data-aim={wrist.level} onClick={wrist.cycle} title="How far the cursor goes when you point your forearm">
+          Aim{wrist.level}
         </button>
         <button type="button" data-scroll={shownScrollLevel} onClick={cycleScrollLevel} title="Scroll strength for this app">
           ↕{shownScrollLevel}

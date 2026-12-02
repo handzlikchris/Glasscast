@@ -1,13 +1,13 @@
 // A diagnostic screen: what the glasses' page receives from its sensors and from a pinch-drag.
 //
 // WRIST is the Neural Band itself (wristSensor.ts): how far the forearm turned since the last pinch,
-// with a dot moved as Aim would move the cursor. orient and motion are
+// with a dot moved as the cursor would be. orient and motion are
 // the glasses, so the head (Meta's docs, develop/webapps/build/wrist).
 //
 // It shows the live values, and after each pinch how far each one moved during it (the numbers
 // to read out). Swipe left leaves. Nothing is sent anywhere.
 import { useEffect, useRef, useState } from 'react';
-import { AIM_PX_PER_DEG, wristTurn, type Quat } from './wrist';
+import { AIM_PX_PER_DEG, loadAimLevel, wristTurn, type Quat } from './wrist';
 import { WRIST_STATE_SAYS, WristSensor, type WristState } from './wristSensor';
 
 type Values = Record<string, number | string | boolean | null>;
@@ -58,11 +58,12 @@ export function SensorProbe({ onLeave }: { onLeave(): void }) {
       });
     // Degrees since the last pinch began (or the first reading).
     let reference: Quat | null = null;
+    const pxPerDeg = AIM_PX_PER_DEG[loadAimLevel() - 1];
     const band = new WristSensor((q) => {
       reference ??= q;
       const turn = wristTurn(reference, q);
       put('wrist', { right: round(turn.right), down: round(turn.down), twist: round(turn.twist) });
-      place(aimDot.current, turn.right * AIM_PX_PER_DEG, turn.down * AIM_PX_PER_DEG);
+      place(aimDot.current, turn.right * pxPerDeg, turn.down * pxPerDeg);
     }, setWrist);
     band.start();
     const pointer = (e: PointerEvent) => {
