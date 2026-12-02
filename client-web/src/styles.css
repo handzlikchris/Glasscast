@@ -167,6 +167,11 @@ textarea:focus-visible {
 /* Ten buttons share the top bar; keep them on one row. */
 /* One line per button, always: a label that wraps makes the whole bar taller. Labels are short
    (☀80, ↕3) and the padding tight, so the bar fits the glasses' font too. */
+nav.toolbar.top {
+  /* The PC's bar is the full one: 14 buttons with two apps, and Twist is the widest of Arm/Aim/Twist. */
+  gap: 2px;
+}
+
 .toolbar.top button {
   padding: 4px 5px;
   white-space: nowrap;
@@ -448,6 +453,30 @@ textarea:focus-visible {
 .probe-last {
   color: var(--accent);
   font-size: 17px;
+}
+
+.probe-wrist {
+  color: var(--focus);
+  font-size: 17px;
+}
+
+/* Where Aim (A) and Twist (T) would put the cursor. */
+.probe-dot {
+  position: fixed;
+  left: 285px;
+  top: 285px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: #000;
+  background: var(--accent);
+}
+
+.probe-dot.twist {
+  background: var(--focus);
 }
 
 .probe-row {

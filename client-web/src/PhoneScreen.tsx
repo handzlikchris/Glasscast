@@ -69,6 +69,8 @@ import {
   type PhoneScrollLevels,
 } from './scrollPrefs';
 import { PHONE_KEYS, TypePanel } from './TypePanel';
+import { useWristPointer } from './useWristPointer';
+import { POINT_LABEL } from './wrist';
 import { PHONE_DOUBLES, SwipeReader, phoneDoubles, phoneSwipeAction, swipeOf, waitingHint, type Swipe, type SwipeGesture } from './swipes';
 
 interface Props {
@@ -708,6 +710,11 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
     ];
   };
 
+  // Aim or Twist: the wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
+  const wrist = useWristPointer((id, at, time) => {
+    if (focusRef.current === 'view') tracker.current.move(id, at.x, at.y, time).forEach(handleGestureRef.current);
+  }, setLastInput);
+
   const onPointerDown = (e: ReactPointerEvent) => {
     if (focusRef.current !== 'view') return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -717,6 +724,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
     // or a hold drops it.
     if (armed) clearTimeout(pendingTap.current!.timer);
     tracker.current.down(e.pointerId, e.clientX, e.clientY, e.timeStamp, armed);
+    wrist.down(e.pointerId, { x: e.clientX, y: e.clientY }, e.timeStamp);
     clearHoldTimer();
     if (!armed) {
       startLongHold(e.pointerId);
@@ -730,16 +738,21 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
   };
 
   const onPointerMove = (e: ReactPointerEvent) => {
-    tracker.current.move(e.pointerId, e.clientX, e.clientY, e.timeStamp).forEach(handleGesture);
+    const p = wrist.at(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (wrist.drives(e.pointerId)) return;
+    tracker.current.move(e.pointerId, p.x, p.y, e.timeStamp).forEach(handleGesture);
   };
 
   const onPointerUp = (e: ReactPointerEvent) => {
     clearHoldTimer();
-    tracker.current.up(e.pointerId, e.clientX, e.clientY, e.timeStamp).forEach(handleGesture);
+    const p = wrist.at(e.pointerId, { x: e.clientX, y: e.clientY });
+    wrist.end(e.pointerId, e.timeStamp);
+    tracker.current.up(e.pointerId, p.x, p.y, e.timeStamp).forEach(handleGesture);
   };
 
   const onPointerCancel = (e: ReactPointerEvent) => {
     clearHoldTimer();
+    wrist.end(e.pointerId, e.timeStamp);
     tracker.current.cancel(e.pointerId).forEach(handleGesture);
     // A first tap paused for a second pinch that never finished goes out on its own.
     flushTap();
@@ -1015,6 +1028,9 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
         </button>
         <button type="button" onClick={cycleScrollLevel} title="Scroll strength for this app">
           ↕{phoneLevelFor(scrollLevels, appName)}
+        </button>
+        <button type="button" data-point={wrist.style} onClick={wrist.cycle} title="What moves the cursor in a pinch: your arm, or the wristband">
+          {POINT_LABEL[wrist.style]}
         </button>
         {pkg && (
           <button type="button" aria-pressed={active.on} onClick={toggleProfile} title="This app's profile on or off">

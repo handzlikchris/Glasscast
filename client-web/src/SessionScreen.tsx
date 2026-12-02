@@ -58,6 +58,8 @@ import { textChunks, type ClientMessage, type KeyName, type PcMediaStats, type R
 import { VideoReceiver, watchFrames } from './rtc';
 import { PC_KEYS, TypePanel } from './TypePanel';
 import { ShortcutsPanel } from './ShortcutsPanel';
+import { useWristPointer } from './useWristPointer';
+import { POINT_LABEL } from './wrist';
 
 /** View pixels of cursor travel per pixel of pinch-drag. Tune on the device. */
 const POINTER_GAIN = 1.0;
@@ -987,6 +989,13 @@ export function SessionScreen({ onEnded, onLeave }: Props) {
     buttonDown.current = false;
   };
 
+  // Aim or Twist: the wristband moves the pinch instead of the glasses' pointer (useWristPointer.ts).
+  const wrist = useWristPointer((id, at, time) => {
+    // Its positions have no display edge to be pinned against (see edgeScrollStep).
+    lastPointer.current = null;
+    gestures.current.move(id, at.x, at.y, time).forEach(handleGestureRef.current);
+  }, setLastInput);
+
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     // Keep focus (and its ring) on the button the swipe landed on.
     e.preventDefault();
@@ -1004,6 +1013,7 @@ export function SessionScreen({ onEnded, onLeave }: Props) {
     const second = tapThenHold.current.pressStarted(performance.now());
     const armed = second && live.current.mode === 'pointer';
     gestures.current.down(e.pointerId, p.x, p.y, e.timeStamp, armed);
+    wrist.down(e.pointerId, p, e.timeStamp);
     clearHold();
     if (armed) {
       const id = e.pointerId;
@@ -1014,7 +1024,8 @@ export function SessionScreen({ onEnded, onLeave }: Props) {
     }
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const p = toLocal(e);
+    const p = wrist.at(e.pointerId, toLocal(e));
+    if (wrist.drives(e.pointerId)) return;
     lastPointer.current = p;
     gestures.current.move(e.pointerId, p.x, p.y, e.timeStamp).forEach(handleGesture);
   };
@@ -1026,11 +1037,13 @@ export function SessionScreen({ onEnded, onLeave }: Props) {
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     lastPointerAt.current = performance.now();
     clearHold();
-    const p = toLocal(e);
+    const p = wrist.at(e.pointerId, toLocal(e));
+    wrist.end(e.pointerId, e.timeStamp);
     gestures.current.up(e.pointerId, p.x, p.y, e.timeStamp).forEach(handleGesture);
   };
   const onPointerCancel = (e: PointerEvent<HTMLDivElement>) => {
     clearHold();
+    wrist.end(e.pointerId, e.timeStamp);
     gestures.current.cancel(e.pointerId).forEach(handleGesture);
     releasePendingClick();
     releaseButton();
@@ -1084,6 +1097,9 @@ export function SessionScreen({ onEnded, onLeave }: Props) {
         {/* Always shown so the bar doesn't shift between modes; it only changes Pointer-mode swipes. */}
         <button type="button" data-toggle="pan" aria-pressed={panSwipes} onClick={togglePanSwipes} title="Swipes and pushing past an edge pan the view">
           Pan
+        </button>
+        <button type="button" data-point={wrist.style} onClick={wrist.cycle} title="What moves the cursor in a pinch: your arm, or the wristband">
+          {POINT_LABEL[wrist.style]}
         </button>
         <button type="button" data-scroll={shownScrollLevel} onClick={cycleScrollLevel} title="Scroll strength for this app">
           ↕{shownScrollLevel}
