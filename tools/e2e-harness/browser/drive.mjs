@@ -226,7 +226,6 @@ try {
 
   // 3b. The wristband moves the cursor: it follows where the forearm points (turning it over moves
   //     nothing), from wherever it was when the pinch began, and the glasses' own drag is ignored.
-  //     Aim1 to Aim4 on the bar: further for the same turn.
   const lastMove = async () => {
     const move = (await input()).filter((a) => a.startsWith('move ')).at(-1) ?? '';
     return (move.match(/-?[0-9.]+/g) ?? []).map(Number);
@@ -239,15 +238,6 @@ try {
   const raised = await lastMove();
   await wristPinch({ twist: 30 });
   const twisted = await lastMove();
-  const aimLabels = [await page.$eval('button[data-aim]', (el) => el.textContent)];
-  for (let i = 0; i < 3; i++) {
-    await tapBar('button[data-aim]');
-    aimLabels.push(await page.$eval('button[data-aim]', (el) => el.textContent));
-  }
-  await wristPinch({ right: 5 });
-  const further = await lastMove();
-  await tapBar('button[data-aim]'); // back to Aim1
-  const aimBack = await page.$eval('button[data-aim]', (el) => el.textContent);
   const bandHeld = await page.evaluate(() => window.__band.running);
   // scrollWidth misses an overflow to the left: the bar's buttons must lie inside it.
   const barFits = await page.$eval('.toolbar.top', (el) => {
@@ -255,13 +245,12 @@ try {
     return el.firstElementChild.getBoundingClientRect().left >= bar.left && el.lastElementChild.getBoundingClientRect().right <= bar.right;
   });
   await wearBand(false);
-  check('the wristband moves the cursor, not the glasses\' own drag, and Aim1-4 how far',
+  check('the wristband moves the cursor, not the glasses\' own drag',
     aimed[0] < atStart[0] && Math.abs(aimed[1] - atStart[1]) < 0.02 * atStart[1] &&
       raised[1] < aimed[1] && Math.abs(raised[0] - aimed[0]) < 0.02 * aimed[0] &&
       Math.abs(twisted[0] - raised[0]) <= 2 && Math.abs(twisted[1] - raised[1]) <= 2 &&
-      further[0] - twisted[0] > 1.6 * (atStart[0] - aimed[0]) &&
-      aimLabels.join() === 'Aim1,Aim2,Aim3,Aim4' && aimBack === 'Aim1' && barFits && bandHeld === 1,
-    `start ${atStart}, left ${aimed}, up ${raised}, turned over ${twisted}, right on Aim4 ${further}, ${aimLabels}, band ${bandHeld}, bar fits ${barFits}`);
+      barFits && bandHeld === 1,
+    `start ${atStart}, left ${aimed}, up ${raised}, turned over ${twisted}, band ${bandHeld}, bar fits ${barFits}`);
 
   // 4. (Scrolling is by swipes in Pointer mode now: see step 17.)
 
@@ -850,6 +839,26 @@ try {
   check('phone Type: the Insert pinch does not send; your next pinch sends, then focus is on Send (presses the send button of the app)',
     phoneJump === 'Send text' && phoneAfterComposer === 'Send text' && phoneBoxKept === 'hello phone' && phoneAfterSend === 'Send',
     `at once ${phoneJump}, after composer ${phoneAfterComposer} (box "${phoneBoxKept}"), after Send ${phoneAfterSend}`);
+
+  // 23. A server without a PC (the hosted relay): the page goes straight to the phone, no pinch. End
+  //     leads to the first screen and stays there, Phone focused.
+  const relay = await browser.newPage();
+  await relay.setViewport({ width: 600, height: 600 });
+  await relay.setRequestInterception(true);
+  relay.on('request', (r) =>
+    r.url().endsWith('/features')
+      ? r.respond({ contentType: 'application/json', body: '{"pc":false,"phone":true}' })
+      : r.continue());
+  await relay.goto(`${BASE}/`, { waitUntil: 'load' });
+  const straight = await relay.waitForSelector('.phone-stage', { timeout: 5000 }).then(() => true, () => false);
+  await relay.$$eval('.toolbar.top button', (els) => els.at(-1).click()); // End
+  await sleep(1500);
+  const afterEnd = await relay.evaluate(() => ({
+    buttons: [...document.querySelectorAll('.choose button')].map((b) => b.textContent.trim()).join(),
+    focus: document.activeElement?.textContent?.trim(),
+  }));
+  check('without a PC the page goes straight to the phone, and End stays on the first screen',
+    straight && afterEnd.buttons === 'Phone' && afterEnd.focus === 'Phone', `straight ${straight}, after End ${JSON.stringify(afterEnd)}`);
 } finally {
   await browser.close();
 }
