@@ -55,6 +55,56 @@ try {
   // so plain navigation presses its buttons directly.
   const tapBar = (selector) => page.$eval(`.toolbar.top ${selector}`, (el) => el.click());
 
+  // A stand-in for the Neural Band's sensor, as the glasses offer it (w-first quaternions). It
+  // streams the pose in window.__band {right, up, twist} (degrees) while started.
+  await page.evaluateOnNewDocument(() => {
+    window.__band = { right: 0, up: 0, twist: 0, running: 0 };
+    const about = (axis, deg) => {
+      const q = [Math.cos((deg * Math.PI) / 360), 0, 0, 0];
+      q[1 + axis] = Math.sin((deg * Math.PI) / 360);
+      return q;
+    };
+    const times = ([aw, ax, ay, az], [bw, bx, by, bz]) => [
+      aw * bw - ax * bx - ay * by - az * bz,
+      aw * bx + ax * bw + ay * bz - az * by,
+      aw * by - ax * bz + ay * bw + az * bx,
+      aw * bz + ax * by - ay * bx + az * bw,
+    ];
+    window.RelativeOrientationSensor = class extends EventTarget {
+      static __imuQuatWrapped = true;
+      constructor(options) {
+        super();
+        if (options?.sensorId !== 'emg-wrist') throw new Error('not the band');
+      }
+      start() {
+        window.__band.running++;
+        this.timer = setInterval(() => {
+          const b = window.__band;
+          this.quaternion = times(times(about(2, -b.right), about(0, b.up)), about(1, b.twist));
+          this.dispatchEvent(new Event('reading'));
+        }, 16);
+      }
+      stop() {
+        window.__band.running--;
+        clearInterval(this.timer);
+      }
+    };
+  });
+  /** A pinch held while the band turns evenly by these degrees; the glasses' pointer wanders meanwhile. */
+  const wristPinch = async (turn) => {
+    await page.mouse.move(300, 300);
+    await page.mouse.down();
+    await sleep(PINCH_GRACE_WAIT_MS);
+    await page.mouse.move(200, 200, { steps: 4 }); // must not count
+    for (let i = 0; i < 20; i++) {
+      await page.evaluate((t) => Object.keys(t).forEach((k) => (window.__band[k] += t[k] / 20)), turn);
+      await sleep(16);
+    }
+    await sleep(500);
+    await page.mouse.up();
+    await sleep(200);
+  };
+
   // 1. The first screen asks PC or Phone, with PC focused (nothing chosen before); a pinch
   //    anywhere presses it. Pairing (auto-approved by the harness) then leads into a session.
   await page.goto(`${BASE}/`, { waitUntil: 'load' });
@@ -167,6 +217,43 @@ try {
   check('pointer drag moves the cursor', actions.some((a) => a.startsWith('move ')));
   check('short tap clicks', actions.includes('click Left'));
   await shot('3-pointer');
+
+  // 3b. The wristband instead of the arm: Aim follows where the forearm points, Twist how it turns,
+  //     from wherever it was when the pinch began; the glasses' own drag is ignored, and back on Arm
+  //     the band is let go (its battery).
+  const lastMove = async () => {
+    const move = (await input()).filter((a) => a.startsWith('move ')).at(-1) ?? '';
+    return (move.match(/-?[0-9.]+/g) ?? []).map(Number);
+  };
+  const pointStyle = () => page.$eval('button[data-point]', (el) => el.dataset.point);
+  const armBand = await page.evaluate(() => window.__band.running);
+  const atStart = await lastMove();
+  await tapBar('button[data-point]');
+  await sleep(700);
+  const aimStyle = await pointStyle();
+  await wristPinch({ right: -5 });
+  const aimed = await lastMove();
+  await wristPinch({ up: 5 });
+  const raised = await lastMove();
+  await tapBar('button[data-point]');
+  const twistStyle = await pointStyle();
+  await wristPinch({ twist: 15 });
+  const twisted = await lastMove();
+  const bandOn = await page.evaluate(() => window.__band.running);
+  // Twist is the widest label: the bar's buttons must still lie inside it.
+  const twistFits = await page.$eval('.toolbar.top', (el) => {
+    const bar = el.getBoundingClientRect();
+    return el.firstElementChild.getBoundingClientRect().left >= bar.left && el.lastElementChild.getBoundingClientRect().right <= bar.right;
+  });
+  await tapBar('button[data-point]');
+  await sleep(100);
+  const bandOff = await page.evaluate(() => window.__band.running);
+  check('Aim and Twist move the cursor from the wristband, not the arm; Arm lets the band go',
+    aimStyle === 'aim' && twistStyle === 'twist' && (await pointStyle()) === 'arm' &&
+      aimed[0] < atStart[0] && Math.abs(aimed[1] - atStart[1]) < 0.02 * atStart[1] &&
+      raised[1] < aimed[1] && Math.abs(raised[0] - aimed[0]) < 0.02 * aimed[0] &&
+      twisted[0] > raised[0] && twistFits && armBand === 0 && bandOn === 1 && bandOff === 0,
+    `start ${atStart}, aim left ${aimed}, aim up ${raised}, twist right ${twisted}, band ${armBand}/${bandOn}/${bandOff}, bar fits ${twistFits}`);
 
   // 4. (Scrolling is by swipes in Pointer mode now: see step 17.)
 
@@ -699,6 +786,21 @@ try {
   await page.focus('.choose button:nth-of-type(2)');
   await page.mouse.click(300, 560);
   const phoneStage = await page.waitForSelector('.phone-stage', { timeout: 10_000 }).then(() => true, () => false);
+  const phoneCursor = () => page.$eval('.phone-cursor', (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.x), y: Math.round(r.y) };
+  });
+  const phoneBar = await page.$eval('.toolbar.top', (el) => ({ fits: el.scrollWidth <= el.clientWidth, width: el.scrollWidth }));
+  await tapBar('button[data-point]');
+  await sleep(700);
+  const phoneBefore = await phoneCursor();
+  await wristPinch({ right: 5 });
+  const phoneAfter = await phoneCursor();
+  await tapBar('button[data-point]');
+  await tapBar('button[data-point]');
+  check('a phone session: the cursor follows the wristband too',
+    phoneAfter.x - phoneBefore.x > 40 && Math.abs(phoneAfter.y - phoneBefore.y) <= 2 && phoneBar.fits,
+    `${JSON.stringify(phoneBefore)} → ${JSON.stringify(phoneAfter)}, bar ${phoneBar.width}px`);
   await page.keyboard.press('ArrowRight');
   await sleep(150);
   await page.keyboard.press('ArrowRight');
