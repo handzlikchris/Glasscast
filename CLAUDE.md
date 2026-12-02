@@ -107,7 +107,7 @@ client-web/             glasses client (600×600)
 tests/                  xUnit: unit + WebSocket integration (TestServerHost) + real H.264 encoder
 android-companion/      phone companion app (Kotlin, no AndroidX, libwebrtc + OkHttp); see its README
 tools/e2e-harness/      DEV-ONLY host (auto-approves pairing, records input and app switches) +
-                        browser/drive.mjs (headless Chrome, 48 checks)
+                        browser/drive.mjs (headless Chrome, 51 checks)
 deploy/                 Caddyfile, firewall.ps1; Caddyfile.relay + relay/ (start scripts, systemd unit)
 scripts/run.ps1         builds client if needed, runs server (-Dev, -Lan)
 scripts/publish-relay.ps1  publishes the relay server with the page (self-contained)
@@ -203,7 +203,7 @@ glasses/phone ──HTTPS+WSS──► router :443 ──► Caddy :8443 ──�
 
 ## Glasses controls (as tuned on the device)
 
-The mode bar: **Region · Pointer · Type · 1 · 2 … · Pan · ↕n · ☀n · ♪ · Look · Stats · ? · End** (one
+The mode bar: **Region · Pointer · Type · 1 · 2 … · Pan · Arm · ↕n · ☀n · ♪ · Look · Stats · ? · End** (one
 row; with two app buttons it has a little room to spare, and the e2e drive checks it fits). **End**
 goes back to the PC/Phone first screen (so does End in a phone session), never the ended screen.
 **?** (on the phone's bar too) shows the session's gestures and shortcuts under the bar; a second
@@ -239,6 +239,10 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   go to release (held still: press and release in place, a long press on the phone). PC:
   `mouseButton` message, released by the PC itself on mode change or session end. (The
   pinch-then-hold → controls gesture and a short-lived "hold still, then move" drag are gone.)
+- **Arm / Aim / Twist** (both bars, 2026-12-02, branch `wrist-pointer`, being tried): what moves the
+  cursor in a pinch. Arm = the glasses' pinch-drag; Aim = where the forearm points; Twist = turning
+  the forearm (left/right) and tilting it. From the Neural Band's own sensor (`emg-wrist`), counted
+  from where the wrist was when the pinch began (`architecture/glasses-client.md`).
 - **Pointer mode (default).** Pinch-drag moves the cursor; pinch clicks (waits 350 ms for a second
   pinch → double-click). Swipes: **up/down scroll** 3 notches (default), the doubles above
   (next app: 1 → 2 → … → 1). The view is **locked** by default: the cursor goes up to
@@ -362,7 +366,7 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   session on the PC (tray or Ctrl+Alt+Shift+X) does **not** (user's choice, 2026-09-27): the
   glasses' Reconnect resumes without a new approval. Still one session at a time: a resume only takes over a session of the **same**
   device (closed as `replaced`), never anyone else's, and never while a pairing is pending.
-- The client stores only the brightness level, scroll strengths per app name (PC and phone apart), the phone app profiles switched from their default with ✦ (`glasses.appProfiles`, by package), the ♪ setting, the last target (PC/Phone), the device token (`connection.ts`), the phone pairing `{id, key}` (`phoneTrust.ts`) and the phone's id on the server (`phoneRoute.ts`, not a secret) (localStorage;
+- The client stores only the brightness level, scroll strengths per app name (PC and phone apart), the phone app profiles switched from their default with ✦ (`glasses.appProfiles`, by package), the ♪ setting, the pointing style (`glasses.pointBy`), the last target (PC/Phone), the device token (`connection.ts`), the phone pairing `{id, key}` (`phoneTrust.ts`) and the phone's id on the server (`phoneRoute.ts`, not a secret) (localStorage;
   never in React state, URLs or logs). Reconnecting is a user choice (Reconnect button), except a
   phone session that had connected and lost its connection (the glasses' display off, mostly):
   it reconnects by itself once the page is visible again, at most 3 times in a row (user,
@@ -499,7 +503,9 @@ or a commit message: the repo is going public. Tracked files use `glasses.exampl
 
 - Web apps run in a fixed **600×600** viewport, HTTPS only, D-pad focus + pinch (Neural Band).
   Continuous pinch-drag needs `touch-action: none`. There's no pointer lock.
-- Web apps get motion/orientation, phone GPS, Neural Band input and local storage.
+- Web apps get motion/orientation (the head's), the Neural Band's orientation (`RelativeOrientationSensor`,
+  `sensorId: 'emg-wrist'`), phone GPS, Neural Band input and local storage. Meta's docs are searchable
+  at https://mcp.developer.meta.com/wearables (`search_webapps_docs`), no login; plain fetches miss pages.
   **No camera and no microphone** (`getUserMedia` fails). The glasses camera is only available
   to phone apps through Meta's Wearables Device Access Toolkit.
 - Budget guidance: under 300 KB first load and fewer than 15 requests. We're at ~291 KB JS
