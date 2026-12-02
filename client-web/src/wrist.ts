@@ -127,9 +127,23 @@ export const STILL_DEG = 1;
 /** More than this between two readings is the band's frame settling (it mirrors for the wrist), not you. */
 const JUMP_DEG = 45;
 
-/** One Euro filter settings: steady when slow (no jitter on a target), little lag when quick. */
-const MIN_CUTOFF_HZ = 2;
-const CUTOFF_PER_DEG_S = 0.2;
+/**
+ * Smoothing: steady when slow (no jitter on a target), next to none when quick. A filter's lag is
+ * 1/(2π·cutoff), and the prediction below makes up for it while moving.
+ */
+const MIN_CUTOFF_HZ = 3;
+const CUTOFF_PER_DEG_S = 0.5;
+/** The speed is the slope of the readings over this long: they come over Bluetooth, unevenly. */
+const SPEED_OVER_MS = 60;
+/**
+ * The cursor is drawn where the wrist is about to be: this makes up for the band's radio and the
+ * display. More would overshoot visibly when the hand stops.
+ */
+const LEAD_MS = 25;
+/** Around this speed (degrees/s) prediction fades in: holding still, it would only amplify the jitter. */
+const PREDICT_FROM_DEG_S = 6;
+/** Without a new reading, the cursor runs on for at most this long. */
+const COAST_MS = 50;
 
 interface Offset {
   x: number;
@@ -146,12 +160,14 @@ export class WristDrag {
   private last: Quat | null = null;
   private lastTime = 0;
   private moving = false;
+  /** Degrees since the reference: smoothed, and how fast they change (per second). */
   private turned: Offset = { x: 0, y: 0 };
   private speed: Offset = { x: 0, y: 0 };
-  private raw: Offset = { x: 0, y: 0 };
+  /** The filter's current lag (ms), which the prediction makes up for. */
+  private lag: Offset = { x: 0, y: 0 };
+  private recent: { time: number; x: number; y: number }[] = [];
   /** Pixels from earlier references (a jump takes a new one). */
   private base: Offset = { x: 0, y: 0 };
-  offset: Offset = { x: 0, y: 0 };
 
   constructor(
     private readonly startedAt: number,
@@ -163,7 +179,7 @@ export class WristDrag {
     return this.last !== null;
   }
 
-  reading(q: Quat, time: number): Offset {
+  reading(q: Quat, time: number): void {
     const previous = this.last;
     this.last = q;
     if (!this.reference || time - this.startedAt < this.graceMs) return this.restart(q, time);
@@ -177,42 +193,57 @@ export class WristDrag {
     if (!this.moving) {
       if (Math.hypot(now.x, now.y) > STILL_DEG) {
         // Moving: count from here, so the cursor doesn't jump by the dead zone.
+        this.restart(q, time);
         this.moving = true;
-        return this.restart(q, time);
       }
-      this.lastTime = time;
-      return this.offset;
+      return;
     }
 
-    const dt = Math.max(0.001, (time - this.lastTime) / 1000);
+    const dt = Math.max(0, time - this.lastTime) / 1000;
     this.lastTime = time;
+    this.recent.push({ time, ...now });
+    while (this.recent.length > 2 && time - this.recent[0].time > SPEED_OVER_MS) this.recent.shift();
     for (const axis of ['x', 'y'] as const) {
-      const speed = (now[axis] - this.raw[axis]) / dt;
-      this.speed[axis] += blend(1, dt) * (speed - this.speed[axis]);
-      const cutoff = MIN_CUTOFF_HZ + CUTOFF_PER_DEG_S * Math.abs(this.speed[axis]);
-      this.turned[axis] += blend(cutoff, dt) * (now[axis] - this.turned[axis]);
+      this.speed[axis] = slope(this.recent, axis);
+      const tau = 1 / (2 * Math.PI * (MIN_CUTOFF_HZ + CUTOFF_PER_DEG_S * Math.abs(this.speed[axis])));
+      this.lag[axis] = tau * 1000;
+      this.turned[axis] += (dt / (dt + tau)) * (now[axis] - this.turned[axis]);
     }
-    this.raw = now;
-    this.offset = {
-      x: this.base.x + this.turned.x * AIM_PX_PER_DEG,
-      y: this.base.y + this.turned.y * AIM_PX_PER_DEG,
-    };
-    return this.offset;
   }
 
-  private restart(q: Quat, time: number): Offset {
+  /** The pinch's movement as it should be shown at [time]: on every display frame, not per reading. */
+  offsetAt(time: number): Offset {
+    const speed = Math.hypot(this.speed.x, this.speed.y);
+    const sure = speed ** 2 / (speed ** 2 + PREDICT_FROM_DEG_S ** 2);
+    const since = Math.min(COAST_MS, Math.max(0, time - this.lastTime));
+    const on = (axis: 'x' | 'y') =>
+      this.base[axis] + (this.turned[axis] + (sure * this.speed[axis] * (since + LEAD_MS + this.lag[axis])) / 1000) * AIM_PX_PER_DEG;
+    return { x: on('x'), y: on('y') };
+  }
+
+  private restart(q: Quat, time: number): void {
+    // Whatever was turned so far stays; the next degrees count from here.
+    this.base = { x: this.base.x + this.turned.x * AIM_PX_PER_DEG, y: this.base.y + this.turned.y * AIM_PX_PER_DEG };
     this.reference = q;
     this.lastTime = time;
     this.turned = { x: 0, y: 0 };
-    this.raw = { x: 0, y: 0 };
     this.speed = { x: 0, y: 0 };
-    this.base = this.offset;
-    return this.offset;
+    this.lag = { x: 0, y: 0 };
+    this.recent = [{ time, x: 0, y: 0 }];
   }
 }
 
-/** A low-pass filter's share of the new value, for a cutoff frequency and time step. */
-function blend(cutoffHz: number, dt: number): number {
-  const tau = 1 / (2 * Math.PI * cutoffHz);
-  return dt / (dt + tau);
+/** Degrees per second: the straight line through the recent readings. */
+function slope(points: { time: number; x: number; y: number }[], axis: 'x' | 'y'): number {
+  const n = points.length;
+  const t = points.reduce((sum, p) => sum + p.time, 0) / n;
+  const v = points.reduce((sum, p) => sum + p[axis], 0) / n;
+  let up = 0;
+  let across = 0;
+  for (const p of points) {
+    up += (p.time - t) * (p[axis] - v);
+    across += (p.time - t) ** 2;
+  }
+  // Readings that came all at once say nothing about speed.
+  return across < 25 ? 0 : (up / across) * 1000;
 }

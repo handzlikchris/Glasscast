@@ -8,16 +8,15 @@ import type { Point } from './geometry';
 import { POINT_LABEL, POINT_SAYS, WristDrag, loadPointStyle, nextPointStyle, savePointStyle, type PointStyle } from './wrist';
 import { WRIST_STATE_SAYS, WristSensor } from './wristSensor';
 
-/** The band may read faster than the display shows; the cursor needn't. */
-const MOVE_EVERY_MS = 14;
-
 interface Press {
   id: number;
   startedAt: number;
   /** Where the glasses' pointer was when the band took over. */
   base: Point;
   drag: WristDrag;
-  movedAt: number;
+  /** What the cursor was last moved to: a release acts there, not where the prediction has got to since. */
+  shown: Point | null;
+  readings: number;
 }
 
 export interface WristPointer {
@@ -50,21 +49,32 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
       (q, time) => {
         const p = press.current;
         if (!p) return;
+        p.readings++;
         p.drag.reading(q, time);
-        if (time - p.movedAt < MOVE_EVERY_MS) return;
-        p.movedAt = time;
-        moveRef.current(p.id, positionOf(p), time);
       },
       (state) => {
         // "Looking" and "waiting" pass in a moment and would hide what the button just said.
         if (state !== 'finding' && state !== 'starting') sayRef.current(`${POINT_LABEL[styleRef.current]}: ${WRIST_STATE_SAYS[state]}`);
       },
     );
+    // Moved on every display frame, between readings too (WristDrag predicts): readings come unevenly.
+    let frame = requestAnimationFrame(function draw() {
+      frame = requestAnimationFrame(draw);
+      const p = press.current;
+      if (!p?.drag.heard) return;
+      const now = performance.now();
+      const offset = p.drag.offsetAt(now);
+      const at = { x: p.base.x + offset.x, y: p.base.y + offset.y };
+      if (p.shown && Math.hypot(at.x - p.shown.x, at.y - p.shown.y) < 0.1) return;
+      p.shown = at;
+      moveRef.current(p.id, p.shown, now);
+    });
     const follow = () => (document.visibilityState === 'hidden' ? sensor.stop() : sensor.start());
     follow();
     document.addEventListener('visibilitychange', follow);
     return () => {
       document.removeEventListener('visibilitychange', follow);
+      cancelAnimationFrame(frame);
       sensor.stop();
     };
   }, [on]);
@@ -80,7 +90,7 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
     down(id, at, time) {
       if (press.current || styleRef.current === 'arm') return;
       const drag = new WristDrag(time, DEFAULT_GESTURES.tapGraceMs ?? 0);
-      press.current = { id, startedAt: time, base: at, drag, movedAt: -Infinity };
+      press.current = { id, startedAt: time, base: at, drag, shown: null, readings: 0 };
     },
     at(id, at) {
       const p = press.current;
@@ -89,7 +99,7 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
         p.base = at;
         return at;
       }
-      return positionOf(p);
+      return p.shown ?? p.base;
     },
     drives(id) {
       const p = press.current;
@@ -100,11 +110,10 @@ export function useWristPointer(move: (id: number, at: Point, time: number) => v
       if (!p || p.id !== id) return;
       press.current = null;
       // A tap may end before the band speaks; a drag without it deserves a word.
-      if (!p.drag.heard && time - p.startedAt > 500) sayRef.current('no wristband reading: moved by arm');
+      const held = time - p.startedAt;
+      if (held > 500) {
+        sayRef.current(p.drag.heard ? `aim: ${Math.round((p.readings / held) * 1000)} readings/s` : 'no wristband reading: moved by arm');
+      }
     },
   };
-}
-
-function positionOf(p: Press): Point {
-  return { x: p.base.x + p.drag.offset.x, y: p.base.y + p.drag.offset.y };
 }

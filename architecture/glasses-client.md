@@ -115,9 +115,16 @@ the same day and dropped: turning shouldn't move the cursor sideways (user). Aim
   nothing. Hence Aim rather than "hand up, hand down".
 - **Every pinch takes its own reference** (the heading drifts), so any starting pose works and
   turning back brings the cursor back. `wrist.ts`: `wristTurn` (degrees right, down, twist since
-  the reference), `WristDrag` (one pinch: nothing in the 0.2 s grace, a 1° dead zone, a One Euro
-  filter, `AIM_PX_PER_DEG` 16; a jump over 45° between readings is the
-  band's frame settling, not you).
+  the reference), `WristDrag` (one pinch: nothing in the 0.2 s grace, a 1° dead zone,
+  `AIM_PX_PER_DEG` 16; a jump over 45° between readings is the band's frame settling, not you).
+- **Lag** (user, 2026-12-02: it felt behind). The cursor is drawn on the glasses, no round trip; the
+  lag was the first smoothing filter (60-130 ms in a simulation) plus the band's radio. Now the
+  filter lets go sooner as the wrist speeds up, and `WristDrag.offsetAt` draws the cursor on every
+  display frame where the wrist is about to be: it makes up for the filter's own lag, the time since
+  the last reading (at most 50 ms) and `LEAD_MS` 25 more, fading out when nearly still. Simulated:
+  10-40 ms. A longer lead overshoots when a quick move stops. After a pinch over 0.5 s the readout says
+  `aim: n readings/s`, the figure to tune this by. A finger held on the phone (tap-and-a-half) still
+  trails: what it drags is the phone's video.
 - `useWristPointer.ts` feeds those positions to the same `GestureTracker` instead of the pointer
   events', so taps, holds and tap-and-a-half are unchanged. A pinch without a reading from the band
   is moved by the arm as before, and the readout says so.

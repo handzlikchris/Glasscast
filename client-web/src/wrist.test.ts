@@ -83,7 +83,7 @@ describe('WristDrag', () => {
     let t = 300;
     for (let i = 0; i <= 30; i++) drag.reading(pose((deg * i) / 30), (t += 16));
     for (let i = 0; i < 60; i++) drag.reading(pose(deg), (t += 16));
-    return drag.offset;
+    return drag.offsetAt(t);
   };
   const started = () => {
     const drag = new WristDrag(0, 200);
@@ -114,14 +114,40 @@ describe('WristDrag', () => {
     const drag = started();
     drag.reading(right(5), 100); // within the grace: the new starting point
     for (let t = 210; t < 1500; t += 16) drag.reading(right(5 + Math.sin(t) * 0.9), t);
-    expect(drag.offset).toEqual({ x: 0, y: 0 });
+    expect(drag.offsetAt(1500)).toEqual({ x: 0, y: 0 });
   });
 
   it('a sudden flip of the frame is not movement, and it carries on from there', () => {
     const drag = started();
     const before = play(drag, right, 10).x;
-    expect(drag.reading(right(-170), 3000).x).toBe(before);
-    expect(drag.reading(right(-170), 3016).x).toBeCloseTo(before);
+    drag.reading(right(-170), 3000);
+    expect(drag.offsetAt(3000).x).toBeCloseTo(before);
+    drag.reading(right(-170), 3016);
+    expect(drag.offsetAt(3016).x).toBeCloseTo(before);
+  });
+
+  it('while moving, shows where the wrist is about to be, and runs on only briefly without readings', () => {
+    const drag = started();
+    const DEG_PER_MS = 0.03;
+    let t = 300;
+    for (; t < 700; t += 16) drag.reading(right((t - 300) * DEG_PER_MS), t);
+    const last = t - 16;
+    // Moving began once past the dead zone (the first reading beyond 1 degree).
+    const began = 300 + 16 * Math.ceil(1 / DEG_PER_MS / 16);
+    const real = (at: number) => (at - began) * DEG_PER_MS * AIM_PX_PER_DEG;
+    const ahead = drag.offsetAt(last).x - real(last);
+    expect(ahead).toBeGreaterThan(0);
+    expect(ahead).toBeLessThan(30 * DEG_PER_MS * AIM_PX_PER_DEG);
+    expect(drag.offsetAt(last + 16).x).toBeGreaterThan(drag.offsetAt(last).x);
+    expect(drag.offsetAt(last + 1000).x).toBe(drag.offsetAt(last + 50).x);
+  });
+
+  it('readings that arrive all at once do not throw the cursor', () => {
+    const drag = started();
+    play(drag, right, 10);
+    const before = drag.offsetAt(2000).x;
+    for (const d of [10.1, 10.2, 10.3]) drag.reading(right(d), 2000);
+    expect(Math.abs(drag.offsetAt(2000).x - before)).toBeLessThan(AIM_PX_PER_DEG);
   });
 
   it('says whether the band has spoken', () => {
