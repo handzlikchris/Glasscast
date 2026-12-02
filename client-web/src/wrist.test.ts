@@ -21,8 +21,8 @@ const Y: Vec3 = [0, 1, 0];
 const Z: Vec3 = [0, 0, 1];
 /** Forearm level, pointing along world +Y. */
 const LEVEL: Quat = [0, 0, 0, 1];
-// Counter-clockwise from above (+Z) is a turn to the left.
-const right = (deg: number) => about(Z, -deg);
+// As the band reports it, mirrored: pointing right is counter-clockwise from above (+Z).
+const right = (deg: number) => about(Z, deg);
 const up = (deg: number) => about(X, deg);
 
 describe('toW3C', () => {

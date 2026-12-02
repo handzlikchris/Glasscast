@@ -115,7 +115,9 @@ export function wristTurn(reference: Quat, now: Quat): WristTurn {
   if (twist > 180) twist -= 360;
   if (twist <= -180) twist += 360;
 
-  return { right: Math.atan2(r, f) * DEG, down: -Math.atan2(dot(direction, up), Math.hypot(r, f)) * DEG, twist };
+  // Sideways comes mirrored from the band: pointing left read as right on the device (2026-12-02).
+  // The runtime mirrors its frame for one of the wrists, so the other wrist may need the opposite.
+  return { right: -Math.atan2(r, f) * DEG, down: -Math.atan2(dot(direction, up), Math.hypot(r, f)) * DEG, twist };
 }
 
 // ---- one pinch ----

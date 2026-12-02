@@ -112,6 +112,9 @@ the same day and dropped: turning shouldn't move the cursor sideways (user). Aim
   `devicemotion` and `deviceorientation` are the **head**. Any Chrome has the class; only the
   glasses' own carries `__imuQuatWrapped`, a moment after the page loads. Quaternions come w first
   unless `__imuQuatOrder` says `xyzw`. The band's frame: +Y along the forearm; world +Z is up.
+- **Left/right comes mirrored** from the band (on the device, 2026-12-02: pointing left moved the
+  cursor right), so `wristTurn` flips it. Meta's runtime mirrors the frame for one of the wrists: with the
+  band on the other wrist it may be the wrong way round again.
 - **What it can't see:** the band is on the forearm, so bending the hand at the wrist joint moves
   nothing. Hence Aim rather than "hand up, hand down".
 - **Every pinch takes its own reference** (the heading drifts), so any starting pose works and

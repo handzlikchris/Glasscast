@@ -80,7 +80,7 @@ try {
         window.__band.running++;
         this.timer = setInterval(() => {
           const b = window.__band;
-          this.quaternion = times(times(about(2, -b.right), about(0, b.up)), about(1, b.twist));
+          this.quaternion = times(times(about(2, b.right), about(0, b.up)), about(1, b.twist));
           this.dispatchEvent(new Event('reading'));
         }, 16);
       }
