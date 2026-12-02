@@ -65,6 +65,9 @@ gestures stay until the grid has proven itself.
   **always 3×3** (user's choice: one layout to learn), in the middle under the bar, over the
   phone's video dimmed so the app's state still shows (bright-on-dark cells; an empty cell is
   black, so it isn't there on the additive display).
+- **No jump when it opens** (2026-12-02): the glasses reset focus right after a Back. The outline is
+  drawn on the grid's own current cell (`.current`), only that cell can take focus (the bar is
+  `inert`), and focus that still lands elsewhere is put back in the same event (`focusHold.ts`).
 - **Focus starts in the centre.** Swipes move to the next action that way (empty cells are
   skipped); **up with nothing above reaches the bar** (Apps focused), and down from a bar reached
   that way comes back to the grid. Other swipes with nothing that way do nothing.

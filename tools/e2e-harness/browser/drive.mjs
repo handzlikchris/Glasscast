@@ -825,6 +825,11 @@ try {
   await page.keyboard.type('hello phone');
   await page.focus('.toolbar.top button'); // the glasses' focus jump when the composer closes
   await sleep(100);
+  // Another one while Send text is held: taken back before it could be painted (focusHold.ts).
+  const phoneJump = await page.evaluate(() => {
+    document.querySelector('.toolbar.top button').focus();
+    return document.activeElement?.textContent?.trim();
+  });
   await page.keyboard.press('Enter'); // the Insert pinch, arriving late
   await sleep(100);
   const phoneAfterComposer = await page.evaluate(() => document.activeElement?.textContent?.trim());
@@ -834,8 +839,8 @@ try {
   await sleep(300);
   const phoneAfterSend = await page.evaluate(() => document.activeElement?.textContent?.trim());
   check('phone Type: the Insert pinch does not send; your next pinch sends, then focus is on Send (presses the send button of the app)',
-    phoneAfterComposer === 'Send text' && phoneBoxKept === 'hello phone' && phoneAfterSend === 'Send',
-    `after composer ${phoneAfterComposer} (box "${phoneBoxKept}"), after Send ${phoneAfterSend}`);
+    phoneJump === 'Send text' && phoneAfterComposer === 'Send text' && phoneBoxKept === 'hello phone' && phoneAfterSend === 'Send',
+    `at once ${phoneJump}, after composer ${phoneAfterComposer} (box "${phoneBoxKept}"), after Send ${phoneAfterSend}`);
 } finally {
   await browser.close();
 }

@@ -39,6 +39,7 @@ import { firstOnScreen } from './apps/match';
 import { loadProfileSwitches, saveProfileSwitches, withSwitch, type ProfileSwitches } from './apps/prefs';
 import { controlName, describeAction, type AppProfile, type ProfileAction } from './apps/profile';
 import { DEFAULT_GESTURES, DOUBLE_TAP_MS, GestureTracker, HOLD_DRAG_MS, LONG_HOLD_MS, type GestureEvent } from './gestures';
+import { focusHolder } from './focusHold';
 import type { Point, Rect } from './geometry';
 import {
   frameRect,
@@ -236,6 +237,7 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
   /** The action grid's focused cell (while focus is 'grid'). */
   const [gridAt, setGridAt] = useState<GridCell>('centre');
   const gridRef = useRef<HTMLDivElement>(null);
+  const [focusHeld] = useState(focusHolder);
   /** The bar was reached from the grid (up off its top): down goes back there. */
   const barFromGrid = useRef(false);
   /** Text the phone had no field for, handed back to the Type panel. */
@@ -974,24 +976,6 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
     if (text) setRefill({ text });
   };
 
-  /**
-   * Moves focus for you and holds it briefly: the glasses reset focus when the composer closes
-   * and right after a Back (which opens the bar). A swipe of yours in the meantime lets go, and so
-   * does leaving the place it was for ([wanted]).
-   */
-  const focusHeld = (el: HTMLElement, wanted: () => boolean = () => true) => {
-    el.focus({ preventScroll: true });
-    let swiped = false;
-    const onKey = () => (swiped = true);
-    document.addEventListener('keydown', onKey, true);
-    for (const delay of [50, 150, 300, 500, 800]) {
-      setTimeout(() => {
-        if (!swiped && wanted() && el.isConnected && document.activeElement !== el) el.focus({ preventScroll: true });
-      }, delay);
-    }
-    setTimeout(() => document.removeEventListener('keydown', onKey, true), 900);
-  };
-
   const endSession = () => {
     linkRef.current?.send({ type: 'end' });
     onLeaveRef.current();
@@ -1017,7 +1001,9 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
         />
       )}
 
-      <div ref={barRef} className={`toolbar top${focus === 'view' ? ' dimmed' : ''}`}>
+      {/* With a grid open, only its current cell can take focus: the glasses' own reset after a Back
+          (to the first button there is) has nowhere else to go. `inert` keeps the bar out of it. */}
+      <div ref={barRef} className={`toolbar top${focus === 'view' ? ' dimmed' : ''}`} inert={focus === 'grid'}>
         {NAV_BUTTONS.map(({ action, label }) => (
           <button key={action} type="button" onClick={() => nav(action)}>
             {label}
@@ -1060,7 +1046,14 @@ export function PhoneScreen({ pairAgain = false, onEnded, onLeave }: Props) {
           {GRID_CELLS.map((cell) => {
             const entry = active.profile!.grid![cell];
             return entry ? (
-              <button key={cell} type="button" data-cell={cell} onClick={() => pressCell(cell)}>
+              <button
+                key={cell}
+                type="button"
+                data-cell={cell}
+                className={cell === gridAt ? 'current' : undefined}
+                tabIndex={cell === gridAt ? 0 : -1}
+                onClick={() => pressCell(cell)}
+              >
                 {entry.icon && <span className="icon">{entry.icon}</span>}
                 <span>{entry.label}</span>
               </button>

@@ -26,6 +26,7 @@ pointer drags (pinch-drag) and `history.back()` (middle-finger pinch).
 | `src/gestures.ts` | `GestureTracker` (tap vs drag, 10 px / 500 ms; an *armed* press, the second of a pair, drags with the button held, and `hold()` after `HOLD_DRAG_MS` 400 holds it still), `TapThenHold` (spots that second press), `DOUBLE_TAP_MS` 350. See "Pinches" below. |
 | `src/wrist.ts`, `src/wristSensor.ts`, `src/useWristPointer.ts` | The cursor from the wristband (Aim): the maths, the sensor, the hook both screens use. See "Moving the cursor with the wristband" below. |
 | `src/SensorProbe.tsx` | **Sensors** on the first screen: the wristband, the head and a pinch, live. |
+| `src/focusHold.ts` | Phone screen: moves focus and holds it for 0.9 s against the glasses' resets, putting it back before anything is painted. |
 | `src/controls.ts`, `src/geometry.ts` | Cursor/pan/scroll maths and letterbox geometry (see [input-and-desktop.md](input-and-desktop.md)). |
 | `src/overlay.ts` | Canvas: cursor (white or high-contrast yellow), region box, pan-edge glow. |
 | `src/display.ts`, `src/scrollPrefs.ts` | Brightness levels and per-app scroll strength, in localStorage. |
