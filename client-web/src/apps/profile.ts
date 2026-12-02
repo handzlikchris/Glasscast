@@ -2,12 +2,14 @@
 // (architecture/app-profiles.md). This file is the shape of a profile and nothing app-specific;
 // each app has its own file next to it, and index.ts picks the one for the app in front.
 //
-// The rules, in short: Back is never a profile's (it isn't a swipe, so a profile can't map it);
+// The rules, in short: Back is never a profile's to map (it isn't a swipe), though a profile with
+// an action grid gets the grid on Back instead of the bar, and up from the grid reaches the bar;
 // a profile's gestures come first on the view and whatever it leaves out stays generic; pinches
 // tap at the cursor as everywhere, a profile only decides where the cursor goes.
 import type { PhoneItemKind, WalkUnit } from '../phoneProtocol';
 import type { ShortcutRow } from '../shortcuts';
 import type { Swipe, SwipeGesture } from '../swipes';
+import type { ActionGrid } from './grid';
 
 /** What a profile's gesture does. */
 export type ProfileAction =
@@ -55,6 +57,8 @@ export interface AppProfile {
    * second pinch still drags, as everywhere.
    */
   doubleHold?: { press: readonly string[]; says: string };
+  /** Its action grid (grid.ts): Back from the view opens it. Without one, Back brings up the bar. */
+  grid?: ActionGrid;
   /**
    * While something is highlighted: 'map' = single swipes step through `moves` at once (no doubles),
    * one the map doesn't list drops the highlight; 'view' = swipes act as on the view (a scroll drops

@@ -15,7 +15,7 @@ voice/handwriting composer. Every session needs a **single-use pairing approved 
 or (for 24 h after such an approval) the **device token** of the glasses that were approved.
 
 **Phone mode (2026-09-27; redesigned 2026-09-29; on `main` since 2026-10-05):** the first screen
-asks **PC or Phone**. Phone controls the user's Android phone (Samsung S25) through a companion app
+asks **PC or Phone** (a hosted relay's page goes straight to the phone). Phone controls the user's Android phone (Samsung S25) through a companion app
 in `android-companion/` (MediaProjection + AccessibilityService). The server (this PC) is only the
 meeting point for the **first connection**: the glasses pair with the **phone** (code on both,
 Approve on the phone) and prove themselves to it each session; once the WebRTC DataChannel is open
@@ -86,8 +86,8 @@ client-web/             glasses client (600×600)
   src/rtc.ts            receive-only RTCPeerConnection (video + audio elements) + stats
   src/audio.ts          ♪ setting (localStorage), stereo=1 answer fix-up, V/A bandwidth label
   src/audioOutput.ts    plays the PC's sound through Web Audio (a muted <audio> keeps it flowing)
-  src/App.tsx           first screen (PC or Phone; last choice in target.ts; only Phone when the
-                        server's /features says so, features.ts), pairing, sessions, ended
+  src/App.tsx           first screen (PC or Phone; last choice in target.ts; straight to the phone when
+                        the server's /features says it has no PC, features.ts), pairing, sessions, ended
   src/SessionScreen.tsx modes, gestures, focus handling, Back/history, overlay, edge panning
   src/PhoneScreen.tsx   phone session: phone's frame, local cursor, taps/swipes/nav/text over the
                         DataChannel (phoneRtc.ts, phoneProtocol.ts); phoneConnect.ts (relay, pairing,
@@ -107,7 +107,7 @@ client-web/             glasses client (600×600)
 tests/                  xUnit: unit + WebSocket integration (TestServerHost) + real H.264 encoder
 android-companion/      phone companion app (Kotlin, no AndroidX, libwebrtc + OkHttp); see its README
 tools/e2e-harness/      DEV-ONLY host (auto-approves pairing, records input and app switches) +
-                        browser/drive.mjs (headless Chrome, 48 checks)
+                        browser/drive.mjs (headless Chrome, 52 checks)
 deploy/                 Caddyfile, firewall.ps1; Caddyfile.relay + relay/ (start scripts, systemd unit)
 scripts/run.ps1         builds client if needed, runs server (-Dev, -Lan)
 scripts/publish-relay.ps1  publishes the relay server with the page (self-contained)
@@ -214,7 +214,9 @@ in `client-web/src/shortcuts.ts` (tested in `shortcuts.test.ts`). **Phone app pr
 app in front may have its own gestures (Chrome: up/down twice hop by link or button, right/left
 twice by heading; Claude: down twice → the message box, then swipes step along its row; a pinch
 held still 1 s → the microphone, again while listening → Send dictation; swipe left in an artifact → Close); Back is
-never a profile's and brings the phone bar with **Apps** focused; **✦** on that bar turns the
+never a profile's and brings the phone bar with **Apps** focused, except in an app with an
+**action grid** (2026-12-01, Claude first; `apps/grid.ts`): there Back opens a 3×3 grid of the
+app's actions, focus in the centre, up off its top reaches the bar; **✦** on that bar turns the
 app's profile off (or Walk on, for any app), remembered per app. Model in
 `focusnav.ts`; the app is either on the **view** (swipes act on the desktop) or on the
 **controls** (swipes move focus, a pinch presses the focused control).
@@ -237,6 +239,10 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   go to release (held still: press and release in place, a long press on the phone). PC:
   `mouseButton` message, released by the PC itself on mode change or session end. (The
   pinch-then-hold → controls gesture and a short-lived "hold still, then move" drag are gone.)
+- **Pinch and point** (2026-12-02): in a pinch the cursor goes where the forearm points, from the
+  Neural Band's own sensor (`emg-wrist`), counted from where it was when the pinch began. The glasses'
+  own pinch-drag moves it only when the band is silent. 12° from the middle to an edge
+  (`architecture/glasses-client.md`, "Moving the cursor with the wristband").
 - **Pointer mode (default).** Pinch-drag moves the cursor; pinch clicks (waits 350 ms for a second
   pinch → double-click). Swipes: **up/down scroll** 3 notches (default), the doubles above
   (next app: 1 → 2 → … → 1). The view is **locked** by default: the cursor goes up to
@@ -365,7 +371,8 @@ app's profile off (or Walk on, for any app), remembered per app. Model in
   phone session that had connected and lost its connection (the glasses' display off, mostly):
   it reconnects by itself once the page is visible again, at most 3 times in a row (user,
   2026-12-01; never after End, Stop on the phone, other glasses or the capture stopping). After a
-  page (re)load one pinch on the first screen (last target focused) resumes.
+  page (re)load, a hosted relay's page goes straight to the phone (user, 2026-12-02); the PC's own
+  server asks, and one pinch on the first screen (last target focused) resumes.
 - Exact Origin allowlist on both sockets; `AllowedHosts`; `Web:AllowSameOrigin` is forced off
   outside Development.
 - Strict protocol: unknown types/properties rejected, sizes capped (16 KB msg, 500 chars text),
@@ -497,7 +504,9 @@ or a commit message: the repo is going public. Tracked files use `glasses.exampl
 
 - Web apps run in a fixed **600×600** viewport, HTTPS only, D-pad focus + pinch (Neural Band).
   Continuous pinch-drag needs `touch-action: none`. There's no pointer lock.
-- Web apps get motion/orientation, phone GPS, Neural Band input and local storage.
+- Web apps get motion/orientation (the head's), the Neural Band's orientation (`RelativeOrientationSensor`,
+  `sensorId: 'emg-wrist'`), phone GPS, Neural Band input and local storage. Meta's docs are searchable
+  at https://mcp.developer.meta.com/wearables (`search_webapps_docs`), no login; plain fetches miss pages.
   **No camera and no microphone** (`getUserMedia` fails). The glasses camera is only available
   to phone apps through Meta's Wearables Device Access Toolkit.
 - Budget guidance: under 300 KB first load and fewer than 15 requests. We're at ~291 KB JS
@@ -573,8 +582,9 @@ or a commit message: the repo is going public. Tracked files use `glasses.exampl
   the task". `square-screen-keyboard.md` (2026-09-29, idea): a smaller keyboard on the phone's square screen
   (switch keyboards with Square/Reset, or an invisible keyboard in the companion).
   `phone-screen-off.md` (2026-12-01): the phone's panel dark during a session without locking;
-  built as the Shizuku prototype the same day. `app-action-grid.md` (2026-12-01, idea): a grid of
-  each app's actions opened with Back, Claude first.
+  built as the Shizuku prototype the same day. `app-action-grid.md` (2026-12-01): a grid of
+  each app's actions opened with Back, Claude first; built on branch `app-action-grid`, two of
+  Claude's cells left to add.
   `phone-direct-dat.md` (2026-09-29): a native DAT glasses app instead of the web app was
   **looked at and not pursued** (no live video in DAT Display; the companion already is the
   native app); lists extras for later (mic dictation, cards, buttons, camera). `companion-sensor-bridge.md` (phone companion app relaying the glasses' camera and

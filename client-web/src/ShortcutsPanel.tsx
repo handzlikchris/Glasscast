@@ -16,6 +16,10 @@ export function ShortcutsPanel({ target, app }: { target: 'pc' | 'phone'; app?: 
           </div>
         ),
       )}
+      <div className="shortcut">
+        <span>build</span>
+        <span>{__BUILD__}</span>
+      </div>
     </div>
   );
 }

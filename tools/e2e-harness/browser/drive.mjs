@@ -55,6 +55,62 @@ try {
   // so plain navigation presses its buttons directly.
   const tapBar = (selector) => page.$eval(`.toolbar.top ${selector}`, (el) => el.click());
 
+  // A stand-in for the Neural Band's sensor, as the glasses offer it (w-first quaternions). It
+  // streams the pose in window.__band {right, up, twist} (degrees) while started and worn; not worn
+  // (the default here) the mouse drags as the glasses' own pinch-drag does without the band.
+  await page.evaluateOnNewDocument(() => {
+    window.__band = { right: 0, up: 0, twist: 0, running: 0, worn: false };
+    const about = (axis, deg) => {
+      const q = [Math.cos((deg * Math.PI) / 360), 0, 0, 0];
+      q[1 + axis] = Math.sin((deg * Math.PI) / 360);
+      return q;
+    };
+    const times = ([aw, ax, ay, az], [bw, bx, by, bz]) => [
+      aw * bw - ax * bx - ay * by - az * bz,
+      aw * bx + ax * bw + ay * bz - az * by,
+      aw * by - ax * bz + ay * bw + az * bx,
+      aw * bz + ax * by - ay * bx + az * bw,
+    ];
+    window.RelativeOrientationSensor = class extends EventTarget {
+      static __imuQuatWrapped = true;
+      constructor(options) {
+        super();
+        if (options?.sensorId !== 'emg-wrist') throw new Error('not the band');
+      }
+      start() {
+        window.__band.running++;
+        this.timer = setInterval(() => {
+          const b = window.__band;
+          if (!b.worn) return;
+          this.quaternion = times(times(about(2, b.right), about(0, b.up)), about(1, b.twist));
+          this.dispatchEvent(new Event('reading'));
+        }, 16);
+      }
+      stop() {
+        window.__band.running--;
+        clearInterval(this.timer);
+      }
+    };
+  });
+  /** A pinch held while the band turns evenly by these degrees; the glasses' pointer wanders meanwhile. */
+  const wearBand = async (worn) => {
+    await page.evaluate((w) => (window.__band.worn = w), worn);
+    await sleep(500); // its first readings are thrown away
+  };
+  const wristPinch = async (turn) => {
+    await page.mouse.move(300, 300);
+    await page.mouse.down();
+    await sleep(PINCH_GRACE_WAIT_MS);
+    await page.mouse.move(200, 200, { steps: 4 }); // must not count
+    for (let i = 0; i < 20; i++) {
+      await page.evaluate((t) => Object.keys(t).forEach((k) => (window.__band[k] += t[k] / 20)), turn);
+      await sleep(16);
+    }
+    await sleep(500);
+    await page.mouse.up();
+    await sleep(200);
+  };
+
   // 1. The first screen asks PC or Phone, with PC focused (nothing chosen before); a pinch
   //    anywhere presses it. Pairing (auto-approved by the harness) then leads into a session.
   await page.goto(`${BASE}/`, { waitUntil: 'load' });
@@ -167,6 +223,34 @@ try {
   check('pointer drag moves the cursor', actions.some((a) => a.startsWith('move ')));
   check('short tap clicks', actions.includes('click Left'));
   await shot('3-pointer');
+
+  // 3b. The wristband moves the cursor: it follows where the forearm points (turning it over moves
+  //     nothing), from wherever it was when the pinch began, and the glasses' own drag is ignored.
+  const lastMove = async () => {
+    const move = (await input()).filter((a) => a.startsWith('move ')).at(-1) ?? '';
+    return (move.match(/-?[0-9.]+/g) ?? []).map(Number);
+  };
+  await wearBand(true);
+  const atStart = await lastMove();
+  await wristPinch({ right: -5 });
+  const aimed = await lastMove();
+  await wristPinch({ up: 5 });
+  const raised = await lastMove();
+  await wristPinch({ twist: 30 });
+  const twisted = await lastMove();
+  const bandHeld = await page.evaluate(() => window.__band.running);
+  // scrollWidth misses an overflow to the left: the bar's buttons must lie inside it.
+  const barFits = await page.$eval('.toolbar.top', (el) => {
+    const bar = el.getBoundingClientRect();
+    return el.firstElementChild.getBoundingClientRect().left >= bar.left && el.lastElementChild.getBoundingClientRect().right <= bar.right;
+  });
+  await wearBand(false);
+  check('the wristband moves the cursor, not the glasses\' own drag',
+    aimed[0] < atStart[0] && Math.abs(aimed[1] - atStart[1]) < 0.02 * atStart[1] &&
+      raised[1] < aimed[1] && Math.abs(raised[0] - aimed[0]) < 0.02 * aimed[0] &&
+      Math.abs(twisted[0] - raised[0]) <= 2 && Math.abs(twisted[1] - raised[1]) <= 2 &&
+      barFits && bandHeld === 1,
+    `start ${atStart}, left ${aimed}, up ${raised}, turned over ${twisted}, band ${bandHeld}, bar fits ${barFits}`);
 
   // 4. (Scrolling is by swipes in Pointer mode now: see step 17.)
 
@@ -699,6 +783,19 @@ try {
   await page.focus('.choose button:nth-of-type(2)');
   await page.mouse.click(300, 560);
   const phoneStage = await page.waitForSelector('.phone-stage', { timeout: 10_000 }).then(() => true, () => false);
+  const phoneCursor = () => page.$eval('.phone-cursor', (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.x), y: Math.round(r.y) };
+  });
+  const phoneBar = await page.$eval('.toolbar.top', (el) => ({ fits: el.scrollWidth <= el.clientWidth, width: el.scrollWidth }));
+  await wearBand(true);
+  const phoneBefore = await phoneCursor();
+  await wristPinch({ right: 5 });
+  const phoneAfter = await phoneCursor();
+  await wearBand(false);
+  check('a phone session: the cursor follows the wristband too',
+    phoneAfter.x - phoneBefore.x > 40 && Math.abs(phoneAfter.y - phoneBefore.y) <= 2 && phoneBar.fits,
+    `${JSON.stringify(phoneBefore)} → ${JSON.stringify(phoneAfter)}, bar ${phoneBar.width}px`);
   await page.keyboard.press('ArrowRight');
   await sleep(150);
   await page.keyboard.press('ArrowRight');
@@ -726,6 +823,11 @@ try {
   await page.keyboard.type('hello phone');
   await page.focus('.toolbar.top button'); // the glasses' focus jump when the composer closes
   await sleep(100);
+  // Another one while Send text is held: taken back before it could be painted (focusHold.ts).
+  const phoneJump = await page.evaluate(() => {
+    document.querySelector('.toolbar.top button').focus();
+    return document.activeElement?.textContent?.trim();
+  });
   await page.keyboard.press('Enter'); // the Insert pinch, arriving late
   await sleep(100);
   const phoneAfterComposer = await page.evaluate(() => document.activeElement?.textContent?.trim());
@@ -735,8 +837,28 @@ try {
   await sleep(300);
   const phoneAfterSend = await page.evaluate(() => document.activeElement?.textContent?.trim());
   check('phone Type: the Insert pinch does not send; your next pinch sends, then focus is on Send (presses the send button of the app)',
-    phoneAfterComposer === 'Send text' && phoneBoxKept === 'hello phone' && phoneAfterSend === 'Send',
-    `after composer ${phoneAfterComposer} (box "${phoneBoxKept}"), after Send ${phoneAfterSend}`);
+    phoneJump === 'Send text' && phoneAfterComposer === 'Send text' && phoneBoxKept === 'hello phone' && phoneAfterSend === 'Send',
+    `at once ${phoneJump}, after composer ${phoneAfterComposer} (box "${phoneBoxKept}"), after Send ${phoneAfterSend}`);
+
+  // 23. A server without a PC (the hosted relay): the page goes straight to the phone, no pinch. End
+  //     leads to the first screen and stays there, Phone focused.
+  const relay = await browser.newPage();
+  await relay.setViewport({ width: 600, height: 600 });
+  await relay.setRequestInterception(true);
+  relay.on('request', (r) =>
+    r.url().endsWith('/features')
+      ? r.respond({ contentType: 'application/json', body: '{"pc":false,"phone":true}' })
+      : r.continue());
+  await relay.goto(`${BASE}/`, { waitUntil: 'load' });
+  const straight = await relay.waitForSelector('.phone-stage', { timeout: 5000 }).then(() => true, () => false);
+  await relay.$$eval('.toolbar.top button', (els) => els.at(-1).click()); // End
+  await sleep(1500);
+  const afterEnd = await relay.evaluate(() => ({
+    buttons: [...document.querySelectorAll('.choose button')].map((b) => b.textContent.trim()).join(),
+    focus: document.activeElement?.textContent?.trim(),
+  }));
+  check('without a PC the page goes straight to the phone, and End stays on the first screen',
+    straight && afterEnd.buttons === 'Phone' && afterEnd.focus === 'Phone', `straight ${straight}, after End ${JSON.stringify(afterEnd)}`);
 } finally {
   await browser.close();
 }

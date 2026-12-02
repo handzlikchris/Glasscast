@@ -82,8 +82,12 @@ export class GestureTracker {
     this.press = { id, startX: x, startY: y, anchorX: x, anchorY: y, lastX: x, lastY: y, startTime: time, dragging: false, held: false, armed, longHeld: false };
   }
 
-  /** `time`: the event's timestamp, for the grace; without it the grace is over. */
-  move(id: number, x: number, y: number, time?: number): GestureEvent[] {
+  /**
+   * `time`: the event's timestamp, for the grace; without it the grace is over. `meant`: the caller
+   * already knows it's a movement (the wristband, past its own dead zone), so it counts from the
+   * first pixel: waiting for the threshold made the cursor start with a jump of that size.
+   */
+  move(id: number, x: number, y: number, time?: number, meant = false): GestureEvent[] {
     const p = this.press;
     if (!p || p.id !== id) return [];
 
@@ -92,13 +96,13 @@ export class GestureTracker {
     const events: GestureEvent[] = [];
     if (!p.dragging) {
       const grace = this.options.tapGraceMs ?? 0;
-      if (grace > 0 && time !== undefined && time - p.startTime < grace) {
+      if (!meant && grace > 0 && time !== undefined && time - p.startTime < grace) {
         // Still in the grace: a tap's drift. Nothing moves, and the drift doesn't count later.
         p.anchorX = p.lastX = x;
         p.anchorY = p.lastY = y;
         return [];
       }
-      if (Math.hypot(x - p.anchorX, y - p.anchorY) <= this.options.tapThreshold) return [];
+      if (!meant && Math.hypot(x - p.anchorX, y - p.anchorY) <= this.options.tapThreshold) return [];
       p.dragging = true;
       events.push(p.held || p.armed ? { kind: 'dragStart', x: p.startX, y: p.startY, held: true } : { kind: 'dragStart', x: p.startX, y: p.startY });
     }

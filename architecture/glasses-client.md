@@ -10,7 +10,7 @@ pointer drags (pinch-drag) and `history.back()` (middle-finger pinch).
 | File | Role |
 | --- | --- |
 | `src/main.tsx` | Mounts `<App/>` without `<StrictMode>` (double effects would open two sessions). |
-| `src/App.tsx` | Phases: `choose` (PC or Phone, last choice focused; Phone only when the server's `/features` says it has no PC, as a hosted relay does: `features.ts`) → `pairing` (PC only; skipped with a stored device token) → `session` → `ended` (Reconnect / Pair again / PC or phone). Phone goes straight to its session, which pairs with the phone itself when needed; its Pair again forgets that pairing. End on a bar goes straight back to `choose`. |
+| `src/App.tsx` | A server without a PC (`/features`, as a hosted relay says: `features.ts`) goes straight to the phone session on page load; `choose` is then only where End leads. Phases: `choose` (PC or Phone, last choice focused) → `pairing` (PC only; skipped with a stored device token) → `session` → `ended` (Reconnect / Pair again / PC or phone). Phone goes straight to its session, which pairs with the phone itself when needed; its Pair again forgets that pairing. End on a bar goes straight back to `choose`. |
 | `src/PairingScreen.tsx` | Shows the pairing code and countdown; Try again. |
 | `src/pinchPress.ts` | Outside a session and on a phone session's bar and Type panel, a pinch anywhere presses the focused button, or focuses and clicks the focused text box (which opens the composer). |
 | `src/connection.ts` | Pair and session sockets; the only place tokens live (see [pairing-and-auth.md](pairing-and-auth.md)). |
@@ -24,6 +24,8 @@ pointer drags (pinch-drag) and `history.back()` (middle-finger pinch).
 | `src/apps/` | Phone app profiles (Chrome, Claude, Walk): gestures made for one app, the highlight, ✦ per app. See [app-profiles.md](app-profiles.md). |
 | `src/PhoneScreen.tsx` | A phone session (see [phone-mode.md](phone-mode.md)): `phoneConnect.ts` (relay, connect code, pairing, handshake), `phoneRoute.ts` (the phone's id on this server), `phoneTrust.ts` (the crypto), `phoneSignal.ts` (relay socket), `phoneRtc.ts`, `phoneProtocol.ts`. |
 | `src/gestures.ts` | `GestureTracker` (tap vs drag, 10 px / 500 ms; an *armed* press, the second of a pair, drags with the button held, and `hold()` after `HOLD_DRAG_MS` 400 holds it still), `TapThenHold` (spots that second press), `DOUBLE_TAP_MS` 350. See "Pinches" below. |
+| `src/wrist.ts`, `src/wristSensor.ts`, `src/useWristPointer.ts` | The cursor from the wristband (Aim): the maths, the sensor, the hook both screens use. See "Moving the cursor with the wristband" below. |
+| `src/focusHold.ts` | Phone screen: moves focus and holds it for 0.9 s against the glasses' resets, putting it back before anything is painted. |
 | `src/controls.ts`, `src/geometry.ts` | Cursor/pan/scroll maths and letterbox geometry (see [input-and-desktop.md](input-and-desktop.md)). |
 | `src/overlay.ts` | Canvas: cursor (white or high-contrast yellow), region box, pan-edge glow. |
 | `src/display.ts`, `src/scrollPrefs.ts` | Brightness levels and per-app scroll strength, in localStorage. |
@@ -77,7 +79,7 @@ them, 14 px of travel (`tapThreshold`, was 10) from where the hand then was star
 | Pinch on the view | PC session (Pointer mode) | Phone session |
 | --- | --- | --- |
 | pinch | click (after 0.35 s, in case a second follows) | tap (after 0.35 s, likewise) |
-| pinch and move | moves the cursor, nothing pressed | moves the cursor, nothing touched |
+| pinch and point the forearm (the wristband, below) | moves the cursor, nothing pressed | moves the cursor, nothing touched |
 | two quick pinches | double-click | double tap (`doubleTap`: two taps 150 ms apart on the phone) |
 | **pinch, then pinch and move** (tap-and-a-half) | drag with the left button held (select text, move a window): `mouseButton` down, moves, up; no click for the first pinch | a finger down at the cursor that follows the drag (`touch` down / move / up); no first tap |
 | pinch, then pinch and hold still 0.4 s | the button goes down there; let go to release (a held click) | a finger down there: Android's long press |
@@ -90,6 +92,50 @@ them, 14 px of travel (`tapThreshold`, was 10) from where the hand then was star
   a first version of drag used "hold still 0.4 s, then move" on a single pinch.
 - Nothing stays pressed by accident: the PC releases a held button on a mode change or when the
   session ends; the phone lifts a held finger when the session ends.
+
+## Moving the cursor with the wristband (2026-12-02)
+
+In a pinch the cursor goes where the forearm points, like a laser pointer held at the elbow. The
+user tried it against the glasses' own pinch-drag (moving the whole arm) and kept only this one;
+that drag still moves the cursor in a pinch the band says nothing in (not worn, no permission, a
+laptop). Turning the forearm like a key for left/right was tried too and dropped: it moves nothing.
+
+`AIM_PX_PER_DEG` is 25: 12 degrees from the middle of the view to an edge (it began at 16, too much
+movement; the user picked 25 from four levels tried on the device).
+
+- **The sensor:** the Neural Band is a `RelativeOrientationSensor` with `sensorId: 'emg-wrist'`
+  ([Meta's page](https://wearables.developer.meta.com/docs/develop/webapps/build/wrist/)).
+  `devicemotion` and `deviceorientation` are the **head**. Any Chrome has the class; only the
+  glasses' own carries `__imuQuatWrapped`, a moment after the page loads. Quaternions come w first
+  unless `__imuQuatOrder` says `xyzw`. The band's frame: +Y along the forearm; world +Z is up.
+- **Left/right comes mirrored** from the band (on the device, 2026-12-02: pointing left moved the
+  cursor right), so `wristTurn` flips it. Meta's runtime mirrors the frame for one of the wrists: with the
+  band on the other wrist it may be the wrong way round again.
+- **What it can't see:** the band is on the forearm, so bending the hand at the wrist joint moves
+  nothing.
+- **Every pinch takes its own reference** (the heading drifts), so any starting pose works and
+  turning back brings the cursor back. `wrist.ts`: `wristTurn` (degrees right, down, twist since
+  the reference), `WristDrag` (one pinch: nothing in the 0.2 s grace, a 1.2° dead zone,
+  then counted from the first pixel (`GestureTracker.move`'s `meant`: waiting for its 14 px threshold too made the cursor start with a jump);
+  a jump over 45° between readings is the band's frame settling, not you).
+- **Lag** (user, 2026-12-02: it felt behind). The cursor is drawn on the glasses, no round trip; the
+  lag was the first smoothing filter (60-130 ms in a simulation) plus the band's radio. Now the
+  filter lets go sooner as the wrist speeds up, and `WristDrag.offsetAt` draws the cursor on every
+  display frame where the wrist is about to be: it makes up for the filter's own lag, the time since
+  the last reading (at most 50 ms) and `LEAD_MS` 25 more, fading out when nearly still. Simulated:
+  10-40 ms. A longer lead overshoots when a quick move stops. After a pinch over 0.5 s the readout says
+  `aim: n readings/s`, the figure to tune this by. A finger held on the phone (tap-and-a-half) still
+  trails: what it drags is the phone's video.
+- **Jitter** (user, 2026-12-02: small movements shook). A hand at rest trembles at about 9 Hz, 0.1° or
+  so: several pixels, and the prediction amplified it. How quick a movement is, which loosens the
+  smoothing and brings in the prediction, is now judged over a whole tremble (`TREMOR_MS` 110), where it
+  cancels out, and on each axis alone. Simulated: 4-10 px of shake down to about 1, quick moves as before,
+  movements of a degree or so 20-90 ms later.
+- `useWristPointer.ts` feeds those positions to the same `GestureTracker` instead of the pointer
+  events', so taps, holds and tap-and-a-half are unchanged. A pinch without a reading from the band
+  is moved by the glasses' own drag, and the readout says so.
+- `wristSensor.ts` holds one sensor during a session while the page shows: the band streams
+  outside pinches only then, at a cost to its battery. Ending the session or a hidden page stops it.
 
 ## Swipes (interface decision, 2026-09-27)
 
@@ -121,6 +167,9 @@ up goes back to the cards), Back leaves it.
   down-swipes as left, and that stray left must not act.
 - A waiting swipe that lands after the swipes left the view (Back, a panel opened) is ignored.
 - Swipes on the controls, in Type and in Region (PC) don't go through this: they move focus.
+- A phone app's **action grid** ([app-profiles.md](app-profiles.md), "The action grid") doesn't
+  either: Back opens it (instead of the bar) in an app that has one, single swipes move at once,
+  up off its top reaches the bar.
 - **Phone app profiles** ([app-profiles.md](app-profiles.md)): the app in front may take some of
   these gestures (Chrome takes all four doubles, Claude down twice). `phoneSwipeAction` checks
   the profile first and leaves the rest as in this table; a profile's double makes that swipe

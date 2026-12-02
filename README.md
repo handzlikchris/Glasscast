@@ -165,14 +165,14 @@ on developer mode for the glasses (see Meta's
 
 ### 3. Connect them (once)
 
-1. On the glasses open **Glasscast** and pinch **Phone**. The glasses show a **connect code**
+1. On the glasses open **Glasscast**. The glasses show a **connect code**
    (like `ABC 234`).
 2. In the Glasscast app on the phone, under **Connect glasses**, type it and tap **Connect**.
 3. Both screens now show the same **six-digit pairing code**. Check they match and tap
    **Approve** in the app (or in its notification).
 4. Tap **Start** on Android's screen-sharing prompt. The phone's screen appears on the glasses.
 
-From then on: open Glasscast on the glasses, pinch **Phone**, and tap **Start** on the phone.
+From then on: open Glasscast on the glasses and tap **Start** on the phone.
 The glasses remember which phone is theirs and that they're paired.
 
 **Keep the phone's Wi-Fi switched on**, even when it isn't connected to any network. The glasses
@@ -185,7 +185,7 @@ The same habits on both targets. **?** on the glasses' bar shows them during a s
 
 | Neural Band | Phone | PC |
 | --- | --- | --- |
-| Pinch and move | Move the cursor | Move the cursor |
+| Pinch, hold and point your forearm | Move the cursor | Move the cursor |
 | Pinch | Tap | Click |
 | Two quick pinches | Double tap | Double-click |
 | Pinch, then pinch and move | Drag a finger (select, move, draw) | Drag with the button held |

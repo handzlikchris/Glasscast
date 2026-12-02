@@ -1,7 +1,21 @@
 # Task: an action grid per app (phone mode)
 
-Status: **idea, not started** (user, 2026-12-01). To be done in a fresh session; read
-`architecture/app-profiles.md`, `architecture/glasses-client.md` and `client-web/src/apps/` first.
+Status (2026-12-02): **built on branch `app-action-grid`, deployed to the relay (build `8b42dac`),
+tried on the glasses: the user likes it.** Not merged into `main`. How it works and what was
+decided: `architecture/app-profiles.md`, "The action grid" (always 3x3, focus in the centre, Back
+opens it, up off the top reaches the bar). Where the text below differs, that doc is right.
+
+**Left to do:** Claude's grid (`client-web/src/apps/claude.ts`) has only its centre, Mic / Send.
+The user also wants:
+
+- **up: the artifact.** Open the artifact view; when one is open, close it (`closeArtifact` exists).
+- **down: to the end of the chat.**
+
+Both need UI dumps of Claude on the phone for the controls' labels: a chat with an artifact,
+scrolled up a little (ask the user to open it; "Debugging a profile on the device" in the same doc).
+Not wanted in the grid: the message box / Type.
+
+The original brief follows.
 
 ## The idea (user's words, condensed)
 

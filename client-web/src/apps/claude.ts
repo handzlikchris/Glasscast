@@ -17,6 +17,10 @@ export const CLAUDE: AppProfile = {
   // The screen says which: listening, the row is Cancel · Stop dictation · Send dictation; not
   // listening, the microphone says "Start speech input" (UI dumps on the S25, 2026-11-12).
   hold: { press: ['sendDictation', 'mic'], says: 'start the microphone · listening: send what you said' },
+  // Back opens it (apps/grid.ts). The main action in the centre: what the long hold does.
+  grid: {
+    centre: { label: 'Mic / Send', icon: '●', action: { press: ['sendDictation', 'mic'] } },
+  },
   whileHighlighted: 'map',
   controls: {
     box: [{ kind: 'field', pick: 'lowest' }],

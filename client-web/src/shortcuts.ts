@@ -3,6 +3,7 @@
 // Back rows are text here: change them with the gestures (CLAUDE.md, "Glasses controls").
 // In a phone session with an app profile (apps/), the app's gestures come first under its name,
 // then the generic ones it leaves alone.
+import { hasGrid, type GridCell } from './apps/grid';
 import { describeAction, type AppProfile } from './apps/profile';
 import { LONG_HOLD_MS } from './gestures';
 import { pcSwipeAction, phoneSwipeAction, type SwipeGesture } from './swipes';
@@ -59,6 +60,33 @@ function phoneDouble(gesture: SwipeGesture, profile: AppProfile | null): string 
   }
 }
 
+/** Where a grid cell is, from the centre where focus starts: the swipes to reach it. */
+const CELL_NAMES: Record<GridCell, string> = {
+  centre: 'grid: centre',
+  up: 'grid: up',
+  right: 'grid: right',
+  down: 'grid: down',
+  left: 'grid: left',
+  upLeft: 'grid: up, left',
+  upRight: 'grid: up, right',
+  downLeft: 'grid: down, left',
+  downRight: 'grid: down, right',
+};
+
+/** An app's grid in the ? panel: how to open it, then each action from the centre out. */
+function gridRows(profile: AppProfile): ShortcutRow[] {
+  if (!hasGrid(profile)) return [];
+  const grid = profile.grid!;
+  const order: GridCell[] = ['centre', 'up', 'right', 'down', 'left', 'upLeft', 'upRight', 'downRight', 'downLeft'];
+  return [
+    { gesture: 'Back (middle pinch)', action: 'the action grid, centre first: swipes move, pinch presses, up off the top: the bar, Back: the view' },
+    ...order.filter((cell) => grid[cell]).map((cell) => ({
+      gesture: CELL_NAMES[cell],
+      action: `${grid[cell]!.label} (${describeAction(profile, grid[cell]!.action)})`,
+    })),
+  ];
+}
+
 /** The rows of the ? panel for a PC or phone session. */
 export function shortcutRows(target: 'pc' | 'phone', app: PhoneApp = { profile: null }): ShortcutRow[] {
   const profile = target === 'phone' ? app.profile : null;
@@ -77,7 +105,7 @@ export function shortcutRows(target: 'pc' | 'phone', app: PhoneApp = { profile: 
       : { gesture: 'swipe left / right', action: 'page sideways' },
     { gesture: 'pinch', action: click },
     { gesture: 'two quick pinches', action: `double ${click}` },
-    { gesture: 'pinch, hold 0.2 s, move', action: 'move the cursor' },
+    { gesture: 'pinch, hold, point your forearm', action: 'move the cursor' },
     { gesture: 'pinch, then pinch and move', action: target === 'pc' ? 'drag (button held)' : 'drag (finger held)' },
     { gesture: 'Back (middle pinch)', action: target === 'pc' ? 'the bar · from the bar: Pointer' : 'the bar (Apps first) · again: the view' },
     ...(target === 'phone'
@@ -98,6 +126,7 @@ export function shortcutRows(target: 'pc' | 'phone', app: PhoneApp = { profile: 
     });
     return [
       { gesture: `In ${profile.name}`, action: '', heading: true },
+      ...gridRows(profile),
       ...own,
       ...(profile.hold ? [{ gesture: `pinch held ${LONG_HOLD_MS / 1000} s`, action: profile.hold.says }] : []),
       ...(profile.doubleHold ? [{ gesture: 'pinch, then pinch and hold', action: profile.doubleHold.says }] : []),

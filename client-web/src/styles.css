@@ -167,6 +167,11 @@ textarea:focus-visible {
 /* Ten buttons share the top bar; keep them on one row. */
 /* One line per button, always: a label that wraps makes the whole bar taller. Labels are short
    (☀80, ↕3) and the padding tight, so the bar fits the glasses' font too. */
+nav.toolbar.top {
+  /* The PC's bar is the full one: 14 buttons with two apps, in a font wider than a PC's. */
+  gap: 2px;
+}
+
 .toolbar.top button {
   padding: 4px 5px;
   white-space: nowrap;
@@ -422,34 +427,47 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
-/* ---------- Sensors (a diagnostic: SensorProbe.tsx) ---------- */
+/* An app's action grid (apps/grid.ts): 3×3 under the bar, over the phone's video dimmed so its
+   state still shows. Bright on dark (the display is additive); an empty cell is just black. */
+.phone-stage.grid-open video {
+  opacity: 0.35;
+}
 
-.probe {
-  height: 100%;
-  overflow: hidden;
-  padding: 16px 18px;
+.action-grid {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
   display: grid;
-  align-content: start;
-  gap: 6px;
-  font-size: 15px;
-  line-height: 1.35;
+  grid-template-columns: repeat(3, 156px);
+  grid-template-rows: repeat(3, 118px);
+  gap: 10px;
 }
 
-.probe h2 {
-  margin: 0;
-  font-size: 20px;
+.action-grid button {
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  padding: 6px;
+  font-size: 18px;
+  line-height: 1.15;
+  text-align: center;
+  background: var(--panel);
 }
 
-.probe-hint {
-  margin: 0;
-  color: var(--muted);
+/* The outline follows the grid's own current cell, not the browser's focus, which the glasses
+   reset for a moment right after the Back that opens it: the outline was seen jumping. */
+.action-grid button:focus-visible {
+  outline: none;
 }
 
-.probe-last {
+.action-grid button.current {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.action-grid .icon {
+  font-size: 32px;
+  line-height: 1;
   color: var(--accent);
-  font-size: 17px;
-}
-
-.probe-row {
-  overflow-wrap: anywhere;
 }

@@ -4,6 +4,7 @@ import { shortcutRows } from '../shortcuts';
 import { phoneSwipeAction } from '../swipes';
 import { CLAUDE } from './claude';
 import claudeScreen from './fixtures/claude-code-session.json';
+import { gridStart } from './grid';
 import { highlightStatus } from './highlight';
 import { activeProfile } from './index';
 import { findControl, firstOnScreen } from './match';
@@ -75,5 +76,20 @@ describe('the Claude profile', () => {
     expect(findControl(CLAUDE, 'closeArtifact', [bar(0.02, 'Close')])).toBeNull();
     expect(findControl(CLAUDE, 'closeArtifact', items)).toBeNull();
     expect(shortcutRows('phone', { profile: CLAUDE }).find((r) => r.gesture === 'swipe left')?.action).toBe('close an open artifact (else as anywhere)');
+  });
+
+  it('has an action grid: Mic / Send in the centre, the controls the long hold presses', () => {
+    expect(gridStart(CLAUDE.grid!)).toBe('centre');
+    expect(CLAUDE.grid!.centre!.action).toEqual({ press: CLAUDE.hold!.press });
+    // Every cell presses or highlights controls the profile knows.
+    const names = Object.keys(CLAUDE.controls!);
+    for (const cell of Object.values(CLAUDE.grid!)) {
+      const action = cell!.action;
+      const wanted = 'press' in action ? action.press : 'highlight' in action ? [action.highlight] : [];
+      for (const name of wanted) expect(names).toContain(name);
+    }
+    expect(shortcutRows('phone', { profile: CLAUDE }).find((r) => r.gesture === 'grid: centre')?.action).toBe(
+      'Mic / Send (send dictation or microphone)',
+    );
   });
 });
